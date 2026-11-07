@@ -166,3 +166,22 @@ Outputs: `team_table_<tag>.parquet/.csv` (one row per team, with `*_signature` s
 
 Euro 2024 examples: Spain inswinging +20 %; Germany outswinging +13 %, box_central +13 %, first contact won 72 % vs 61 %;
 Portugal (largest n) shows no signature on any axis — pool-like. Pool teams across competitions by building a multi-competition tag.
+
+## Seven-tournament build (`tournaments7` tag) — results as of 2026-11-07
+
+`corners_tournaments7` = Euro 2020 + 2024, WC 2022, Women's WC 2023, Women's Euro 2022 + 2025, AFCON 2023.
+3,232 corner-type passes, 2,699 deliveries, 344 matches, 106 teams. Built with
+`python scripts/build.py --comps 55:43,43:106,72:107,53:106,53:315,1267:107 tournaments` then concatenated with `55_282`.
+
+| competition | deliveries | 360 coverage | goal rate | shot rate |
+|---|---|---|---|---|
+| UEFA Euro 2020 / 2024 | 378 / 398 | 64 % / 63 % | 2.4 % / 2.0 % | 36 % / 33 % |
+| FIFA World Cup 2022 | 460 | 57 % | 2.2 % | 29 % |
+| Women's World Cup 2023 | 514 | 71 % | 3.7 % | 42 % |
+| Women's Euro 2022 / 2025 | 298 / 260 | 73 % / 68 % | 4.0 % / 4.2 % | 47 % / 37 % |
+| African Cup of Nations 2023 | 391 | **0 %** | 3.3 % | 33 % |
+
+- **AFCON 2023 has no 360 frames** in the open data even though `competitions.json` marks it 360-available. Useful for delivery/outcome stats only.
+- **Women's tournaments convert corners at ~2× the men's rate.** Pooling across sexes needs a competition covariate or separate pools; the current team table pools everything and is biased accordingly for cross-sex comparisons.
+- Clustering on 1,363 eligible frames: k = 4, silhouette 0.36, **hold-one-competition-out ARI 0.73–0.78** (Euro 0.78, WC 0.73, WWC 0.75, WEuro 0.73). Same four setup types as Euro 2024 alone.
+- Team signatures with n ≈ 70–136: e.g. Sweden Women's inswinging +25 %, six_central +25 %, cluster 2 (six-yard overload) +36 %, goal rate 6.9 %.

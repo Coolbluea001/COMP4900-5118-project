@@ -1,0 +1,6 @@
+corner-type passes: 3232  | deliveries (non-short): 2699  | short: 533
+matches: 344  | deliveries/match: 7.85  | per team-game: 3.92
+360 coverage of deliveries: 1513/2699 = 56%
+shot within 10s: 36.2%  | goals: 82 (3.04%)  | mean xG/delivery: 0.035
+first contact attacking: 57%  | median fc delay: 1.66s
+per-team deliveries: median 19, min 1, max 136
