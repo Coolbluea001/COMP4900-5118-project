@@ -150,3 +150,19 @@ Euro 2024 result: k = 4, silhouette 0.38, split-half ARI 0.70 / 0.73. Outputs: `
 With more than one competition in the tag, stability is hold-one-competition-out instead of split-half.
 
 **These are setups at delivery, not routines** — the runs between delivery and first contact are not in the data.
+
+## Week 3 (Owner C): team signatures with shrinkage — `src/p6a/teams.py`, `scripts/team_signatures.py`
+
+```bash
+python scripts/team_signatures.py corners_55_282 3    # table for all teams + figures for top-3 by n
+```
+Per-team estimates are shrunk toward the pool with prior strength `ALPHA = 15` pseudo-corners:
+Dirichlet-multinomial for mixes (technique, end zone, setup cluster), Beta-binomial for rates
+(shot within 10 s, goal, first contact won, possession retained), 90 % credible intervals from the posterior.
+A **signature** is `shrunk − pool`, flagged only when it exceeds one posterior sd *and* the category is
+informative (team count ≥ 3 or expected count under the pool ≥ 3), so rare zones don't flag on absence.
+Outputs: `team_table_<tag>.parquet/.csv` (one row per team, with `*_signature` strings) and
+`reports/signature_<tag>_<team>.png`.
+
+Euro 2024 examples: Spain inswinging +20 %; Germany outswinging +13 %, box_central +13 %, first contact won 72 % vs 61 %;
+Portugal (largest n) shows no signature on any axis — pool-like. Pool teams across competitions by building a multi-competition tag.
