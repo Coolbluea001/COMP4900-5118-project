@@ -1,0 +1,128 @@
+# P6-a — Set-piece mining on StatsBomb open data
+
+Owner A deliverable for CARDS Project 6 (Set-Piece Intelligence), sub-project P6-a.
+Builds the **corner corpus**: one row per corner, with delivery, first-contact, outcome
+and 360 setup features. Everything downstream (clustering, team signatures, dossier)
+reads `data/processed/corners_*.parquet`.
+
+Data source: [hudl/open-data](https://github.com/hudl/open-data) (StatsBomb open data).
+**Attribution required, non-commercial use only** — see their `LICENSE.pdf`.
+
+## Quick start
+
+```bash
+pip install -r requirements.txt
+make euro2024        # 51 matches, ~2 min first run (cached after)
+make sanity          # counts + reports/sanity_corners_55_282.png
+make all360          # all 12 competition-seasons that carry 360 frames
+```
+
+## Layout
+
+```
+data/raw/        untouched (optional git clone of hudl/open-data)        gitignored
+data/interim/    per-match events/frames parquet, cached from the API     gitignored
+data/processed/  corners_<tag>.parquet, corner_players_<tag>.parquet      ← B and C read these
+reports/         sanity_<tag>.txt / .png
+src/p6a/load.py     layer 1: fetch + cache, no interpretation
+src/p6a/corners.py  layer 2: extraction + classification rules (all rules live here)
+scripts/build.py    CLI: build one comp-season, --all-360, or --all
+scripts/sanity.py   Week-1 sanity report
+```
+
+## Interface: `corners_<tag>.parquet` — one row per corner-type pass
+
+| Group | Column | Type | Rule |
+|---|---|---|---|
+| Keys | `corner_id` | str | StatsBomb event id of the pass with `pass_type == "Corner"` |
+| | `match_id`, `competition_id`, `season_id` | int | |
+| | `competition`, `season` | str | |
+| Context | `team`, `opponent`, `taker`, `taker_id` | str/int | |
+| | `side` | enum | `left` if `location[1] < 40` else `right` |
+| | `period`, `minute`, `second` | int | |
+| | `score_for`, `score_against`, `score_diff_before` | int | goals (incl. own goals) before this corner |
+| Delivery | `is_short` | bool | `pass_height == "Ground Pass"` |
+| | `technique` | enum | `Short` if short; else `pass_technique` ∈ Inswinging/Outswinging/Straight; else `Unknown` |
+| | `pass_technique_raw` | str | raw StatsBomb value, kept for audit |
+| | `height`, `length`, `angle`, `body_part` | raw | |
+| | `end_x`, `end_y` | float | raw `pass_end_location` |
+| | `end_y_norm` | float | `end_y` mirrored for right-side corners → taker always at y≈0, **low y = near post** |
+| | `end_zone` | enum | 3×3 grid, see below |
+| | `recipient`, `pass_outcome`, `is_cross`, `aerial_won`, `shot_assist` | raw | |
+| First contact | `fc_event_id`, `fc_type`, `fc_player` | | first event after the corner (same period) whose type is in `CONTACT_TYPES` |
+| | `fc_team` | enum | `attacking` / `defending` / `none` |
+| | `fc_x`, `fc_y` | float | side-normalised |
+| | `fc_body_part` | str | null for `Ball Receipt*` (StatsBomb records none) |
+| | `fc_dt` | float | seconds after delivery |
+| Outcome | `n_events_in_window` | int | events in same possession within 10 s |
+| | `shot_in_window` | bool | any Shot in that window |
+| | `shot_xg` | float | max `shot_statsbomb_xg` in window; null if no shot |
+| | `goal` | bool | any shot outcome == Goal in window |
+| | `possession_retained` | bool | ≥ 3 attacking-team events in window after the corner |
+| 360 | `has_360` | bool | freeze frame exists for this event. **B clusters only where true.** |
+| | `n_att_in_box`, `n_def_in_box` | int | box = x ≥ 102, 18 ≤ y ≤ 62 (keeper excluded) |
+| | `n_att_in_six`, `n_def_in_six` | int | six-yard box = x ≥ 114, 30 ≤ y ≤ 50 |
+| | `n_def_on_posts` | int | defender with x ≥ 118 within 2.5 of y = 36 or y = 44 |
+| | `keeper_x`, `keeper_y` | float | defending keeper, side-normalised |
+| | `visible_frac` | float | fraction of penalty box inside `visible_area` polygon (0–1) |
+| | `n_visible` | int | players in the frame |
+
+### `end_zone` grid (after side normalisation)
+
+```
+depth : edge  102 ≤ x < 108 | box  108 ≤ x < 114 | six  114 ≤ x ≤ 120
+width : near  y < 30        | central 30 ≤ y ≤ 50 | far  y > 50
+plus  : outside_box (x < 102)
+```
+Central (30–50) is the width of the six-yard box and captures ~83 % of Euro 2024 deliveries.
+If B/C need finer targets, re-bin from `end_x` / `end_y_norm` — the raw values are there for that.
+
+## Interface: `corner_players_<tag>.parquet` — one row per player in a freeze frame
+
+`corner_id, match_id, teammate, keeper, actor, x, y (side-normalised), in_box, in_six`.
+Join to corners on `corner_id`. Build zone-occupancy histograms from this table.
+
+## Enums (fixed — code against these, not against whatever strings appear)
+
+```
+technique : Inswinging | Outswinging | Straight | Short | Unknown
+side      : left | right
+end_zone  : outside_box | edge_near | edge_central | edge_far | box_near | box_central | box_far | six_near | six_central | six_far
+fc_team   : attacking | defending | none
+```
+
+## Euro 2024 sanity numbers (51 matches)
+
+```
+corner-type passes 508 | deliveries 398 | short 110
+deliveries per team-game 3.9  (5.0 if short corners counted → matches program doc "~5")
+360 coverage of deliveries 63 % (251/398)
+shot within 10 s 32.7 % | goals 8 (2.0 %) | mean xG per delivery 0.027
+first contact attacking 61 % | median first-contact delay 1.47 s
+per-team deliveries median 15, min 3, max 32
+```
+
+## Known limitations / open rules (decide as a group, then change `corners.py`)
+
+- `possession_retained` threshold (3 events) is arbitrary; adjust or replace with "possession lasted ≥ N s".
+- Short-corner **second ball**: the cross that follows a short corner is a plain pass, not `pass_type == Corner`, so it is currently not linked to its corner. Add if needed for delivery distributions.
+- `n_def_on_posts` uses a 2.5-unit radius; untested against older seasons.
+- Pre-2018 seasons may lack `pass_technique` → `Unknown`. Report its share per competition before using those seasons for technique mix.
+- 360 `visible_area` sometimes cuts the far side of the box; use `visible_frac` to filter (Euro 2024: only 2 frames < 0.8).
+
+## 360 competition-seasons (verified 2026-11-07)
+
+| competition_id | season_id | competition | season |
+|---|---|---|---|
+| 55 | 282 | UEFA Euro | 2024 |
+| 55 | 43 | UEFA Euro | 2020 |
+| 43 | 106 | FIFA World Cup | 2022 |
+| 72 | 107 | Women's World Cup | 2023 |
+| 53 | 315 | UEFA Women's Euro | 2025 |
+| 53 | 106 | UEFA Women's Euro | 2022 |
+| 1267 | 107 | African Cup of Nations | 2023 |
+| 9 | 281 | 1. Bundesliga | 2023/24 |
+| 11 | 90 | La Liga | 2020/21 |
+| 7 | 235 | Ligue 1 | 2022/23 |
+| 7 | 108 | Ligue 1 | 2021/22 |
+| 44 | 107 | Major League Soccer | 2023 |

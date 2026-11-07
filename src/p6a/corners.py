@@ -1,0 +1,235 @@
+"""Layer 2: one row per corner (+ one row per player in its freeze frame).
+
+Every classification here is a deterministic rule on existing StatsBomb
+columns. Raw values are kept next to derived labels so a wrong rule is a
+one-line fix, not a re-extract. Enums are listed in ENUMS and in README.md.
+
+Pitch: StatsBomb 120 x 80, attacking goal at x = 120. After side
+normalisation every corner is taken from (120, 0.1) i.e. the "left" corner,
+so y increases away from the taker: low y = near post, high y = far post.
+"""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+from shapely.geometry import Polygon, box as shp_box
+
+from . import load
+
+# ---- constants ---------------------------------------------------------------
+PITCH_W = 80.0
+BOX = shp_box(102.0, 18.0, 120.0, 62.0)          # penalty area
+SIX_YARD = shp_box(114.0, 30.0, 120.0, 50.0)
+OUTCOME_WINDOW_S = 10.0
+
+# Event types that count as a "contact" after the delivery. Pressure / Carry
+# are not touches; Ball Receipt* is the attacker's own first touch.
+CONTACT_TYPES = {
+    "Ball Receipt*", "Clearance", "Shot", "Duel", "Pass", "Interception",
+    "Goal Keeper", "Block", "Ball Recovery", "Miscontrol", "Dribble",
+    "Foul Committed", "Foul Won", "Own Goal Against", "Own Goal For",
+}
+
+ENUMS = {
+    "technique": ["Inswinging", "Outswinging", "Straight", "Short", "Unknown"],
+    "side": ["left", "right"],
+    "end_zone": ["outside_box", "edge_near", "edge_central", "edge_far",
+                 "box_near", "box_central", "box_far", "six_near", "six_central", "six_far"],
+    "fc_team": ["attacking", "defending", "none"],
+}
+
+
+# ---- helpers -----------------------------------------------------------------
+def _ts_seconds(ts: str) -> float:
+    h, m, s = ts.split(":")
+    return int(h) * 3600 + int(m) * 60 + float(s)
+
+
+def _xy(loc) -> tuple[float, float]:
+    if loc is None or (isinstance(loc, float) and np.isnan(loc)):
+        return (np.nan, np.nan)
+    return (float(loc[0]), float(loc[1]))
+
+
+def normalise_y(y: float, side: str) -> float:
+    """Mirror right-side corners so all corners are taken from y≈0."""
+    return y if side == "left" else PITCH_W - y
+
+
+def end_zone(x: float, y: float) -> str:
+    """3 x 3 grid over the penalty area; y is side-normalised (low = near post).
+
+    depth:  edge 102-108 | box 108-114 | six 114-120  (six = goal line to 6-yd line)
+    width:  near < 30    | central 30-50 | far > 50   (30-50 = width of the 6-yd box)
+    """
+    if np.isnan(x) or x < 102 or np.isnan(y):
+        return "outside_box"
+    band = "edge" if x < 108 else "box" if x < 114 else "six"
+    lat = "near" if y < 30 else "central" if y <= 50 else "far"
+    return f"{band}_{lat}"
+
+
+def _first_str(row: pd.Series, *cols) -> str | None:
+    """First non-null string among cols (NaN is truthy, so `or` chains fail)."""
+    for col in cols:
+        v = row.get(col)
+        if isinstance(v, str):
+            return v
+    return None
+
+
+def visible_fraction(visible_area) -> float:
+    """Fraction of the penalty box covered by the 360 visible-area polygon."""
+    if visible_area is None or len(visible_area) < 6:
+        return np.nan
+    pts = list(zip(visible_area[0::2], visible_area[1::2]))
+    try:
+        poly = Polygon(pts)
+        if not poly.is_valid:
+            poly = poly.buffer(0)
+        return float(poly.intersection(BOX).area / BOX.area)
+    except Exception:
+        return np.nan
+
+
+# ---- per-match extraction ----------------------------------------------------
+def extract_match(match_id: int, meta: pd.Series) -> tuple[pd.DataFrame, pd.DataFrame]:
+    ev = load.events(match_id).sort_values("index").reset_index(drop=True)
+    fr = load.frames(match_id)
+    frame_ids = set(fr["id"]) if fr is not None else set()
+
+    ev["t"] = ev["timestamp"].map(_ts_seconds)
+    is_goal = (ev.get("shot_outcome") == "Goal") | (ev["type"] == "Own Goal For")
+    home, away = meta["home_team"], meta["away_team"]
+
+    corners = ev[ev.get("pass_type") == "Corner"]
+    rows, players = [], []
+
+    for i, c in corners.iterrows():
+        team = c["team"]
+        opp = away if team == home else home
+        x0, y0 = _xy(c["location"])
+        side = "left" if y0 < 40 else "right"
+
+        # --- delivery ---------------------------------------------------
+        height = c.get("pass_height")
+        raw_tech = c.get("pass_technique")
+        if height == "Ground Pass":
+            is_short, technique = True, "Short"
+        elif isinstance(raw_tech, str) and raw_tech in ENUMS["technique"]:
+            is_short, technique = False, raw_tech
+        else:
+            is_short, technique = False, "Unknown"
+        ex, ey = _xy(c.get("pass_end_location"))
+        ey_n = normalise_y(ey, side) if not np.isnan(ey) else np.nan
+        zone = end_zone(ex, ey_n)
+
+        # --- score state before the corner -------------------------------
+        before = ev.iloc[:i]
+        g_for = int((is_goal.iloc[:i] & (before["team"] == team)).sum())
+        g_against = int((is_goal.iloc[:i] & (before["team"] != team)).sum())
+
+        # --- first contact: next contact-type event after the corner -----
+        after = ev.iloc[i + 1:]
+        same_period = after[after["period"] == c["period"]]
+        fc = same_period[same_period["type"].isin(CONTACT_TYPES)].head(1)
+        if len(fc):
+            fc = fc.iloc[0]
+            fcx, fcy = _xy(fc["location"])
+            fc_rec = dict(
+                fc_event_id=fc["id"], fc_type=fc["type"], fc_player=fc.get("player"),
+                fc_team="attacking" if fc["team"] == team else "defending",
+                fc_x=fcx, fc_y=normalise_y(fcy, side) if not np.isnan(fcy) else np.nan,
+                fc_body_part=_first_str(fc, "pass_body_part", "shot_body_part",
+                                        "clearance_body_part", "goalkeeper_body_part"),
+                fc_dt=fc["t"] - c["t"],
+            )
+        else:
+            fc_rec = dict(fc_event_id=None, fc_type=None, fc_player=None, fc_team="none",
+                          fc_x=np.nan, fc_y=np.nan, fc_body_part=None, fc_dt=np.nan)
+
+        # --- outcome window: same possession, <= 10 s --------------------
+        win = same_period[(same_period["possession"] == c["possession"])
+                          & (same_period["t"] - c["t"] <= OUTCOME_WINDOW_S)]
+        shots = win[win["type"] == "Shot"]
+        shot_xg = shots["shot_statsbomb_xg"].max() if len(shots) else np.nan
+        goal = bool((shots.get("shot_outcome") == "Goal").any()) if len(shots) else False
+        # possession retained = the possession continues for >=3 attacking
+        # events after the corner (crude but stable across seasons)
+        n_att = int((win["team"] == team).sum()) - 1
+        retained = n_att >= 3
+
+        # --- 360 ---------------------------------------------------------
+        has_360 = c["id"] in frame_ids
+        f360 = dict(has_360=has_360, n_att_in_box=np.nan, n_def_in_box=np.nan,
+                    n_att_in_six=np.nan, n_def_in_six=np.nan, n_def_on_posts=np.nan,
+                    keeper_x=np.nan, keeper_y=np.nan, visible_frac=np.nan, n_visible=np.nan)
+        if has_360:
+            f = fr[fr["id"] == c["id"]]
+            f360["visible_frac"] = visible_fraction(f["visible_area"].iloc[0])
+            f360["n_visible"] = len(f)
+            att = def_ = att6 = def6 = posts = 0
+            for _, p in f.iterrows():
+                px, py = _xy(p["location"])
+                py = normalise_y(py, side)
+                in_box = 102 <= px <= 120 and 18 <= py <= 62
+                in_six = 114 <= px <= 120 and 30 <= py <= 50
+                if p["keeper"] and not p["teammate"]:
+                    f360["keeper_x"], f360["keeper_y"] = px, py
+                    continue
+                if p["teammate"]:
+                    att += in_box; att6 += in_six
+                else:
+                    def_ += in_box; def6 += in_six
+                    # on a post: within 2 units of the goal line and near a post
+                    if px >= 118 and (abs(py - 36) <= 2.5 or abs(py - 44) <= 2.5):
+                        posts += 1
+                players.append(dict(
+                    corner_id=c["id"], match_id=match_id, teammate=bool(p["teammate"]),
+                    keeper=bool(p["keeper"]), actor=bool(p["actor"]), x=px, y=py,
+                    in_box=in_box, in_six=in_six,
+                ))
+            f360.update(n_att_in_box=att, n_def_in_box=def_, n_att_in_six=att6,
+                        n_def_in_six=def6, n_def_on_posts=posts)
+
+        rows.append(dict(
+            corner_id=c["id"], match_id=match_id,
+            competition_id=meta["competition_id"], season_id=meta["season_id"],
+            competition=meta["competition_name"], season=meta["season_name"],
+            team=team, opponent=opp, taker=c.get("player"), taker_id=c.get("player_id"),
+            side=side, period=int(c["period"]), minute=int(c["minute"]), second=int(c["second"]),
+            score_for=g_for, score_against=g_against, score_diff_before=g_for - g_against,
+            is_short=is_short, technique=technique, pass_technique_raw=raw_tech,
+            height=height, length=c.get("pass_length"), angle=c.get("pass_angle"),
+            body_part=c.get("pass_body_part"), end_x=ex, end_y=ey, end_y_norm=ey_n,
+            end_zone=zone, recipient=c.get("pass_recipient"), pass_outcome=c.get("pass_outcome"),
+            is_cross=bool(c.get("pass_cross") is True), aerial_won=bool(c.get("pass_aerial_won") is True),
+            shot_assist=bool(c.get("pass_shot_assist") is True),
+            **fc_rec,
+            n_events_in_window=len(win), shot_in_window=len(shots) > 0,
+            shot_xg=shot_xg, goal=goal, possession_retained=retained,
+            **f360,
+        ))
+
+    return pd.DataFrame(rows), pd.DataFrame(players)
+
+
+# ---- corpus build ------------------------------------------------------------
+def build(comp_seasons: list[tuple[int, int]], verbose: bool = True) -> tuple[pd.DataFrame, pd.DataFrame]:
+    all_c, all_p = [], []
+    comps = load.competitions().set_index(["competition_id", "season_id"])
+    for cid, sid in comp_seasons:
+        name = comps.loc[(cid, sid), "competition_name"]
+        m = load.matches(cid, sid)
+        m["competition_name"] = name
+        m["season_name"] = comps.loc[(cid, sid), "season_name"]
+        for k, (_, meta) in enumerate(m.iterrows(), 1):
+            c, p = extract_match(int(meta["match_id"]), meta)
+            all_c.append(c); all_p.append(p)
+            if verbose and k % 10 == 0:
+                print(f"  {name} {meta['season_name']}: {k}/{len(m)} matches", flush=True)
+    corners = pd.concat(all_c, ignore_index=True)
+    players = pd.concat([p for p in all_p if len(p)], ignore_index=True) if any(len(p) for p in all_p) else pd.DataFrame()
+    for col, vals in ENUMS.items():
+        corners[col] = pd.Categorical(corners[col], categories=vals)
+    return corners, players
