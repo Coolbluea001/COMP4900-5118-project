@@ -19,3 +19,24 @@ def test_visible_fraction_full_box():
     # polygon covering the whole attacking half
     va = [60, 0, 120, 0, 120, 80, 60, 80, 60, 0]
     assert abs(visible_fraction(va) - 1.0) < 1e-9
+
+
+def test_extract_match_regression():
+    """Regression on a cached match (Portugal v Czech Republic, Euro 2024).
+    Requires data/interim/events/3930166.parquet (run `make euro2024` once)."""
+    import pandas as pd
+    from p6a import load, corners
+    if not (load.INTERIM / "events" / "3930166.parquet").exists():
+        import pytest; pytest.skip("cached match not present")
+    meta = pd.Series(dict(home_team="Portugal", away_team="Czech Republic", competition_id=55,
+                          season_id=282, competition_name="UEFA Euro", season_name="2024"))
+    c, p = corners.extract_match(3930166, meta)
+    assert len(c) == 13                       # corner-type passes
+    assert (~c.is_short).sum() == 6           # delivered
+    assert c.has_360.sum() == 3
+    assert set(c.technique.astype(str)) <= set(corners.ENUMS["technique"])
+    assert c.side.isin(["left", "right"]).all()
+    assert c.loc[~c.is_short, "end_zone"].astype(str).isin(corners.ENUMS["end_zone"]).all()
+    assert (c.fc_dt.dropna() >= 0).all()
+    assert c.outcome_chain.str.len().gt(0).any()
+    assert len(p) == 57                       # 3 frames x 20 visible players, 1 keeper excluded each

@@ -21,6 +21,36 @@ for p in (RAW, INTERIM, PROCESSED, REPORTS):
     p.mkdir(parents=True, exist_ok=True)
 
 
+LOCAL_OPEN_DATA = RAW / "open-data" / "data"
+
+
+def _install_local_reader() -> bool:
+    """If data/raw/open-data (a clone of github.com/hudl/open-data) exists,
+    make statsbombpy read JSON from disk instead of the GitHub raw API.
+    The clone is ~50x faster for a full-corpus build and avoids rate limits."""
+    if not LOCAL_OPEN_DATA.exists():
+        return False
+    import json
+    import statsbombpy.public as pub
+
+    def get_response(path: str):
+        rel = path.split("/master/data/", 1)[1]
+        local = LOCAL_OPEN_DATA / rel
+        if local.exists():
+            with open(local, encoding="utf-8") as fh:
+                return json.load(fh)
+        # not in the clone (e.g. no 360 file): behave like a 404
+        import requests
+        resp = requests.Response(); resp.status_code = 404
+        raise requests.HTTPError(f"404 (local) {rel}", response=resp)
+
+    pub.get_response = get_response
+    return True
+
+
+USING_LOCAL = _install_local_reader()
+
+
 def competitions() -> pd.DataFrame:
     """All competition-seasons with a `has_360` flag."""
     c = sb.competitions()

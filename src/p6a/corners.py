@@ -154,9 +154,18 @@ def extract_match(match_id: int, meta: pd.Series) -> tuple[pd.DataFrame, pd.Data
         shots = win[win["type"] == "Shot"]
         shot_xg = shots["shot_statsbomb_xg"].max() if len(shots) else np.nan
         goal = bool((shots.get("shot_outcome") == "Goal").any()) if len(shots) else False
-        # possession retained = the possession continues for >=3 attacking
-        # events after the corner (crude but stable across seasons)
-        n_att = int((win["team"] == team).sum()) - 1
+        own_goal_for = bool((win["type"] == "Own Goal For").any())
+        goal = goal or own_goal_for
+        # literal outcome chain: event types in the window, attacking team upper-case,
+        # defending team lower-case, e.g. "BALL RECEIPT*>SHOT" or "clearance>ball recovery>PASS"
+        chain = ">".join(
+            (t.upper() if tm == team else t.lower())
+            for t, tm in zip(win["type"], win["team"])
+            if t not in ("Pressure", "Carry")
+        )
+        # possession retained = >=3 attacking-team events in the window after
+        # the corner (win excludes the corner itself). Crude but stable.
+        n_att = int((win["team"] == team).sum())
         retained = n_att >= 3
 
         # --- 360 ---------------------------------------------------------
@@ -207,7 +216,8 @@ def extract_match(match_id: int, meta: pd.Series) -> tuple[pd.DataFrame, pd.Data
             shot_assist=bool(c.get("pass_shot_assist") is True),
             **fc_rec,
             n_events_in_window=len(win), shot_in_window=len(shots) > 0,
-            shot_xg=shot_xg, goal=goal, possession_retained=retained,
+            shot_xg=shot_xg, goal=goal, own_goal_for=own_goal_for, possession_retained=retained,
+            outcome_chain=chain,
             **f360,
         ))
 
