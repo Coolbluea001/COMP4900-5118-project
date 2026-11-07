@@ -1,0 +1,5 @@
+477 matches in 12 competition-seasons; 127 to fetch; workers=8
+  50/127  0.6 min  (0.73 s/match)
+  100/127  1.1 min  (0.66 s/match)
+  127/127  1.4 min  (0.66 s/match)
+failed: [(3773695, 'ProxyError(MaxRetryError("HTTPSConnectionPool(host=\'raw.githubusercontent.com\', ')] (1 total)

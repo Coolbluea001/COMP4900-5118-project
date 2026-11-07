@@ -185,3 +185,21 @@ Portugal (largest n) shows no signature on any axis — pool-like. Pool teams ac
 - **Women's tournaments convert corners at ~2× the men's rate.** Pooling across sexes needs a competition covariate or separate pools; the current team table pools everything and is biased accordingly for cross-sex comparisons.
 - Clustering on 1,363 eligible frames: k = 4, silhouette 0.36, **hold-one-competition-out ARI 0.73–0.78** (Euro 0.78, WC 0.73, WWC 0.75, WEuro 0.73). Same four setup types as Euro 2024 alone.
 - Team signatures with n ≈ 70–136: e.g. Sweden Women's inswinging +25 %, six_central +25 %, cluster 2 (six-yard overload) +36 %, goal rate 6.9 %.
+
+## All-360 build (`all360` tag) — 2026-11-07
+
+`make all360` after `python scripts/prefetch.py --all-360` (parallel fetch, ~0.7 s/match). All 12 competition-seasons
+with 360: **477 matches, 4,477 corner-type passes, 3,552 deliveries, 173 teams, 2,143 deliveries with a 360 frame.**
+The club "seasons" in the open set are single-team subsets (Bundesliga 23/24 = 34 matches, La Liga 20/21 = 35, Ligue 1 = 25 + 32, MLS = 6).
+
+| competition | matches | deliveries | 360 | goal rate |
+|---|---|---|---|---|
+| Bundesliga 2023/24 | 34 | 266 | 83 % | 4.5 % |
+| La Liga 2020/21 | 35 | 183 | 91 % | 2.7 % |
+| Ligue 1 2021/22, 2022/23 | 25, 32 | 150, 209 | 68 %, 57 % | 2.7 %, 1.9 % |
+| MLS 2023 | 6 | 45 | 47 % | 2.2 % |
+| international (7 tournaments) | 344 | 2,699 | 56 % | 3.0 % |
+
+Clustering on 1,975 eligible frames: **k = 4, silhouette 0.38, hold-one-competition-out ARI 0.69–0.89**
+(Euro 0.78, Ligue 1 0.87, WC 0.72, La Liga 0.89, WWC 0.69, Bundesliga 0.78, WEuro 0.88). Same four setup types.
+Largest-n teams: PSG 184 deliveries (cluster 2 +17 %), Bayer Leverkusen 160 (inswinging +10 %, six_central +6 %), Spain Women's 136.

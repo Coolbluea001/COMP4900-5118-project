@@ -65,6 +65,10 @@ def matches(competition_id: int, season_id: int) -> pd.DataFrame:
     m = sb.matches(competition_id=competition_id, season_id=season_id)
     m["competition_id"] = competition_id
     m["season_id"] = season_id
+    # some matches list two managers ("4268, 228"): keep every non-core column as str
+    for col in m.columns:
+        if col not in ("match_id", "competition_id", "season_id") and m[col].dtype == object:
+            m[col] = m[col].astype(str)
     m.to_parquet(path, index=False)
     return m
 

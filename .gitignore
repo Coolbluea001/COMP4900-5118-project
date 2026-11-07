@@ -4,4 +4,3 @@ __pycache__/
 *.pyc
 .pytest_cache/
 reports/*.html
-data/processed/corner_players_*.parquet
