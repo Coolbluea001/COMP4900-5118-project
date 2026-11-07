@@ -203,3 +203,21 @@ The club "seasons" in the open set are single-team subsets (Bundesliga 23/24 = 3
 Clustering on 1,975 eligible frames: **k = 4, silhouette 0.38, hold-one-competition-out ARI 0.69–0.89**
 (Euro 0.78, Ligue 1 0.87, WC 0.72, La Liga 0.89, WWC 0.69, Bundesliga 0.78, WEuro 0.88). Same four setup types.
 Largest-n teams: PSG 184 deliveries (cluster 2 +17 %), Bayer Leverkusen 160 (inswinging +10 %, six_central +6 %), Spain Women's 136.
+
+## Full open corpus (`all` tag) — 2026-11-07
+
+`python scripts/prefetch.py --all --workers 8` (~20 min) then `make all`.
+**3,961 matches, 80 competition-seasons, 38,799 corner-type passes, 31,572 deliveries, 358 teams.**
+Delivery/outcome statistics only for most of it: 360 covers 2,143 deliveries (7 %).
+
+| | value |
+|---|---|
+| deliveries per team-game | 3.99 (5.0 incl. short) — matches the program doc's "~5" |
+| shot within 10 s | 33.2 % |
+| goal rate | 3.34 % (1,054 goals) |
+| first contact won by attack | 57 % |
+| largest team samples | Barcelona 2,102 (La Liga 2004–2020); Man City WFC 474; Chelsea FCW 443; Arsenal WFC 441 |
+
+**Technique coverage gap:** `pass_technique` is absent for FIFA World Cup 2018 (100 %), NWSL 2018 (100 %),
+FA WSL 2018/19 (74 %) and the small Champions League final files 2009–2017 → `technique = Unknown` for 44 % of
+2018–19 deliveries. Exclude those competition-seasons from technique mixes (end zone and outcomes are fine).
