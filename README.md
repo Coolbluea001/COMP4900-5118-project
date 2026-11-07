@@ -126,3 +126,27 @@ per-team deliveries median 15, min 3, max 32
 | 7 | 235 | Ligue 1 | 2022/23 |
 | 7 | 108 | Ligue 1 | 2021/22 |
 | 44 | 107 | Major League Soccer | 2023 |
+
+## Week 2 (Owner B): static-setup clustering — `src/p6a/setups.py`, `scripts/cluster_setups.py`
+
+```bash
+python scripts/cluster_setups.py corners_55_282        # auto-k
+python scripts/cluster_setups.py corners_all360 5      # fixed k
+```
+Eligibility: `has_360 & ~is_short & visible_frac >= 0.8`. Features: attacker counts in a 3×3 grid
+over the box (depth edge/box/six × width near/central/far), sqrt-transformed, k-means.
+Feature-set comparison on Euro 2024 (249 frames) that led to this choice:
+
+| feature set | dims | silhouette (k=3..5) | split-half ARI |
+|---|---|---|---|
+| all 40 att+def cells, standardised | 40 | 0.07–0.09 | 0.16–0.40, clusters of size 2–5 |
+| att 20 cells + def by depth, sqrt | 24 | 0.13 | 0.32–0.44 |
+| **att 9 in-box cells, sqrt (default)** | 9 | **0.36–0.38** | **0.73–1.00** |
+| att 20 cells, sqrt + PCA(6) | 6 | 0.21–0.23 | 0.47–0.95 |
+
+Defender cells add noise, not structure. `k` = best silhouette subject to smallest cluster ≥ 5 % of setups.
+Euro 2024 result: k = 4, silhouette 0.38, split-half ARI 0.70 / 0.73. Outputs: `setup_clusters_<tag>.parquet`
+(`corner_id, cluster_id`), `reports/clusters_<tag>_{selection,summary,stability}.csv`, `reports/clusters_<tag>.png`.
+With more than one competition in the tag, stability is hold-one-competition-out instead of split-half.
+
+**These are setups at delivery, not routines** — the runs between delivery and first contact are not in the data.

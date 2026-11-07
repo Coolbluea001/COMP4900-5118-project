@@ -1,0 +1,150 @@
+"""Layer 3 (Owner B): static-setup features and clustering from 360 freeze frames.
+
+A setup is described by a zone-occupancy histogram — how many attackers and
+defenders stand in each cell of a grid over the attacking end — which is
+permutation-invariant by construction (player order in a frame is arbitrary).
+
+Caveat the paper must state: these are *setups at delivery*, not routines.
+The runs between delivery and first contact are not in the data.
+"""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+from scipy.optimize import linear_sum_assignment
+from sklearn.cluster import KMeans
+from sklearn.metrics import adjusted_rand_score, silhouette_score
+from sklearn.mixture import GaussianMixture
+from sklearn.preprocessing import StandardScaler
+
+from . import load
+
+# Grid over the attacking end, after side normalisation (taker at y≈0).
+X_EDGES = [90.0, 102.0, 108.0, 114.0, 120.0]   # outside-box strip | edge | box | six
+Y_EDGES = [0.0, 18.0, 30.0, 50.0, 62.0, 80.0]  # near-wide | near | central | far | far-wide
+X_LABELS = ["out", "edge", "box", "six"]
+Y_LABELS = ["nwide", "near", "cen", "far", "fwide"]
+MIN_VISIBLE_FRAC = 0.8
+
+
+def feature_names() -> list[str]:
+    return [f"{side}_{xl}_{yl}" for side in ("att", "def") for xl in X_LABELS for yl in Y_LABELS]
+
+
+def zone_histograms(players: pd.DataFrame) -> pd.DataFrame:
+    """One row per corner_id; columns = att_/def_ counts per grid cell."""
+    p = players[~players.keeper].copy()
+    p["xi"] = np.clip(np.digitize(p.x, X_EDGES) - 1, 0, len(X_LABELS) - 1)
+    p["yi"] = np.clip(np.digitize(p.y, Y_EDGES) - 1, 0, len(Y_LABELS) - 1)
+    p["cell"] = np.where(p.teammate, "att", "def") + "_" + \
+        np.array(X_LABELS)[p.xi] + "_" + np.array(Y_LABELS)[p.yi]
+    h = p.pivot_table(index="corner_id", columns="cell", values="x", aggfunc="size", fill_value=0)
+    h = h.reindex(columns=feature_names(), fill_value=0)
+    return h.astype(int)
+
+
+def setup_table(tag: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Corners eligible for clustering + their feature matrix."""
+    c = pd.read_parquet(load.PROCESSED / f"corners_{tag}.parquet")
+    p = pd.read_parquet(load.PROCESSED / f"corner_players_{tag}.parquet")
+    elig = c[c.has_360 & ~c.is_short & (c.visible_frac >= MIN_VISIBLE_FRAC)]
+    h = zone_histograms(p[p.corner_id.isin(elig.corner_id)])
+    elig = elig.set_index("corner_id").loc[h.index].reset_index()
+    return elig, h
+
+
+# Feature sets. Evaluated on Euro 2024 (249 frames, split-half ARI / silhouette):
+#   full   : all 40 att+def cells, standardised  -> sil 0.08, ARI 0.1-0.4, tiny clusters
+#   att_box: attackers only, 9 in-box cells, sqrt -> sil 0.37, ARI 1.00 (k=3), 0.91 (k=5)
+# Defender cells add noise, not structure (they largely mirror the attackers).
+FEATURE_SETS = {
+    "att_box": [f"att_{x}_{y}" for x in ("edge", "box", "six") for y in ("near", "cen", "far")],
+    "full": None,  # all columns
+}
+DEFAULT_FEATURES = "att_box"
+
+
+class _Sqrt:
+    """sqrt transform for counts: tames the 0/1/2 jumps without blowing up rare cells."""
+    def fit(self, X): return self
+    def transform(self, X): return np.sqrt(np.asarray(X, float))
+    def fit_transform(self, X): return self.transform(X)
+
+
+def select_features(h: pd.DataFrame, features: str = DEFAULT_FEATURES) -> pd.DataFrame:
+    cols = FEATURE_SETS[features]
+    return h if cols is None else h[cols]
+
+
+def _scaler(features: str):
+    return StandardScaler() if features == "full" else _Sqrt()
+
+
+def fit(h: pd.DataFrame, k: int, method: str = "kmeans", seed: int = 0, features: str = DEFAULT_FEATURES):
+    X = select_features(h, features)
+    scaler = _scaler(features).fit(X)
+    Z = scaler.transform(X)
+    if method == "kmeans":
+        model = KMeans(n_clusters=k, n_init=20, random_state=seed).fit(Z)
+    else:
+        model = GaussianMixture(n_components=k, covariance_type="diag", n_init=5, random_state=seed).fit(Z)
+    model._features = features
+    return scaler, model
+
+
+def predict(scaler, model, h: pd.DataFrame) -> np.ndarray:
+    return model.predict(scaler.transform(select_features(h, model._features)))
+
+
+def model_selection(h: pd.DataFrame, ks=range(2, 9), seed: int = 0, features: str = DEFAULT_FEATURES) -> pd.DataFrame:
+    rows = []
+    Z = _scaler(features).fit_transform(select_features(h, features))
+    for k in ks:
+        km = KMeans(n_clusters=k, n_init=20, random_state=seed).fit(Z)
+        gm = GaussianMixture(n_components=k, covariance_type="diag", n_init=5, random_state=seed).fit(Z)
+        rows.append(dict(k=k, kmeans_silhouette=silhouette_score(Z, km.labels_),
+                         min_cluster=int(np.bincount(km.labels_).min()),
+                         gmm_bic=gm.bic(Z), kmeans_inertia=km.inertia_))
+    return pd.DataFrame(rows)
+
+
+def choose_k(sel: pd.DataFrame, n: int, min_frac: float = 0.05) -> int:
+    """Best silhouette among k whose smallest cluster holds >= min_frac of setups."""
+    ok = sel[sel.min_cluster >= min_frac * n]
+    return int((ok if len(ok) else sel).sort_values("kmeans_silhouette", ascending=False).iloc[0].k)
+
+
+def holdout_stability(h: pd.DataFrame, groups: pd.Series, k: int, seed: int = 0) -> pd.DataFrame:
+    """For each group g: fit on all other groups, predict g; fit on g alone,
+    predict g; report adjusted Rand index between the two labelings.
+    ARI ≈ 1 means the clusters found elsewhere are the clusters found in g."""
+    rows = []
+    for g in groups.unique():
+        test = groups == g
+        if test.sum() < 5 * k or (~test).sum() < 5 * k:
+            continue
+        s_tr, m_tr = fit(h[~test], k, seed=seed)
+        s_te, m_te = fit(h[test], k, seed=seed)
+        a = predict(s_tr, m_tr, h[test]); b = predict(s_te, m_te, h[test])
+        rows.append(dict(holdout=g, n=int(test.sum()), ari=adjusted_rand_score(a, b)))
+    return pd.DataFrame(rows)
+
+
+def centroid_grids(h: pd.DataFrame, labels: np.ndarray) -> dict[int, dict[str, np.ndarray]]:
+    """Mean occupancy per cell per cluster, as (len(X_LABELS) x len(Y_LABELS)) grids."""
+    out = {}
+    for cl in sorted(set(labels)):
+        m = h[labels == cl].mean()
+        out[cl] = {side: m[[f"{side}_{x}_{y}" for x in X_LABELS for y in Y_LABELS]]
+                   .to_numpy().reshape(len(X_LABELS), len(Y_LABELS)) for side in ("att", "def")}
+    return out
+
+
+def match_labels(ref: np.ndarray, other: np.ndarray, k: int) -> np.ndarray:
+    """Relabel `other` so cluster ids agree with `ref` as far as possible (Hungarian)."""
+    cm = np.zeros((k, k))
+    for a, b in zip(ref, other):
+        cm[a, b] += 1
+    r, c = linear_sum_assignment(-cm)
+    remap = dict(zip(c, r))
+    return np.array([remap[x] for x in other])

@@ -19,6 +19,10 @@ if args == ["--all-360"]:
 elif args == ["--all"]:
     pairs = [tuple(x) for x in comps[["competition_id", "season_id"]].to_numpy()]
     tag = "all"
+elif args and args[0] == "--comps":
+    # --comps 55:43,43:106 <tag>
+    pairs = [tuple(int(v) for v in p.split(":")) for p in args[1].split(",")]
+    tag = args[2]
 else:
     pairs = [(int(args[0]), int(args[1]))]
     tag = f"{args[0]}_{args[1]}"
