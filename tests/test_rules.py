@@ -15,6 +15,11 @@ def test_end_zone_grid():
     assert end_zone(95, 40) == "outside_box"
     assert end_zone(np.nan, 40) == "outside_box"
 
+def test_short_and_driven_rules():
+    from p6a.corners import in_box
+    assert in_box(110, 40) and not in_box(100, 40) and not in_box(110, 10)
+
+
 def test_visible_fraction_full_box():
     # polygon covering the whole attacking half
     va = [60, 0, 120, 0, 120, 80, 60, 80, 60, 0]
@@ -39,4 +44,13 @@ def test_extract_match_regression():
     assert c.loc[~c.is_short, "end_zone"].astype(str).isin(corners.ENUMS["end_zone"]).all()
     assert (c.fc_dt.dropna() >= 0).all()
     assert c.outcome_chain.str.len().gt(0).any()
+    assert set(c.delivery_kind.astype(str)) <= set(corners.ENUMS["delivery_kind"])
+    assert (c.sex == "men").all()
+    # incomplete receipts are never a first contact
+    assert not ((c.fc_type == "Ball Receipt*") & (c.fc_team == "defending")).any()
+    assert c.loc[c.pass_outcome == "Out", "fc_team"].astype(str).eq("none").all()
+    # second balls only on short corners, and later than the corner
+    assert c.loc[~c.is_short, "sb_event_id"].isna().all()
+    assert (c.sb_dt.dropna() > 0).all()
+    assert (c.first_shot_dt.dropna() >= 0).all() and (c.poss_duration >= 0).all()
     assert len(p) == 57                       # 3 frames x 20 visible players, 1 keeper excluded each

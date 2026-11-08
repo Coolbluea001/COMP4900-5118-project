@@ -38,18 +38,21 @@ scripts/sanity.py   Week-1 sanity report
 | | `match_id`, `competition_id`, `season_id` | int | |
 | | `competition`, `season` | str | |
 | Context | `team`, `opponent`, `taker`, `taker_id` | str/int | |
+| | `sex` | enum | `women` if the competition name matches Women/WSL/NWSL, else `men`; pools in `teams.py` are per sex |
 | | `side` | enum | `left` if `location[1] < 40` else `right` |
 | | `period`, `minute`, `second` | int | |
 | | `score_for`, `score_against`, `score_diff_before` | int | goals (incl. own goals) before this corner |
-| Delivery | `is_short` | bool | `pass_height == "Ground Pass"` |
-| | `technique` | enum | `Short` if short; else `pass_technique` ∈ Inswinging/Outswinging/Straight; else `Unknown` |
+| Delivery | `is_short` | bool | `pass_height == "Ground Pass"` **and** end location outside the penalty box |
+| | `delivery_kind` | enum | `direct` / `short` / `short_second_ball` (short corner whose follow-up pass into the box was found) |
+| | `technique` | enum | `Short` if short; `pass_technique` ∈ Inswinging/Outswinging/Straight; `Driven` for a ground pass into the box (StatsBomb records no technique); else `Unknown` |
 | | `pass_technique_raw` | str | raw StatsBomb value, kept for audit |
 | | `height`, `length`, `angle`, `body_part` | raw | |
 | | `end_x`, `end_y` | float | raw `pass_end_location` |
 | | `end_y_norm` | float | `end_y` mirrored for right-side corners → taker always at y≈0, **low y = near post** |
 | | `end_zone` | enum | 3×3 grid, see below |
-| | `recipient`, `pass_outcome`, `is_cross`, `aerial_won`, `shot_assist` | raw | |
-| First contact | `fc_event_id`, `fc_type`, `fc_player` | | first event after the corner (same period) whose type is in `CONTACT_TYPES` |
+| | `recipient`, `pass_outcome`, `shot_assist`, `goal_assist` | raw | (`pass_cross` / `pass_aerial_won` are never set on corners by StatsBomb, so not kept) |
+| Second ball | `sb_event_id`, `sb_player`, `sb_dt`, `sb_height`, `sb_technique`, `sb_end_x`, `sb_end_y_norm`, `sb_end_zone` | | short corners only: first pass by the same team, same possession, ≤ 15 s, ending in the box |
+| First contact | `fc_event_id`, `fc_type`, `fc_player` | | first event after the corner (same period) whose type is in `CONTACT_TYPES`, **skipping `Ball Receipt*` events with an outcome (incomplete = receiver never touched it)**; none if the corner went straight out |
 | | `fc_team` | enum | `attacking` / `defending` / `none` |
 | | `fc_x`, `fc_y` | float | side-normalised |
 | | `fc_body_part` | str | null for `Ball Receipt*` (StatsBomb records none) |
@@ -57,12 +60,14 @@ scripts/sanity.py   Week-1 sanity report
 | Outcome | `n_events_in_window` | int | events in same possession within 10 s |
 | | `shot_in_window` | bool | any Shot in that window |
 | | `shot_xg` | float | max `shot_statsbomb_xg` in window; null if no shot |
-| | `goal` | bool | any shot outcome == Goal in window |
+| | `goal` | bool | any shot outcome == Goal in window, or an own goal for the attacking team |
+| | `shot_in_possession`, `first_shot_dt`, `poss_duration` | | uncapped: any shot in the same possession, seconds to it, seconds the possession lasted — re-bin the window from these |
+| | `outcome_chain` | str | event types in the window, attacking team UPPER-case, defending lower-case, e.g. `clearance>ball recovery>PASS>SHOT` |
 | | `possession_retained` | bool | ≥ 3 attacking-team events in window after the corner |
 | 360 | `has_360` | bool | freeze frame exists for this event. **B clusters only where true.** |
 | | `n_att_in_box`, `n_def_in_box` | int | box = x ≥ 102, 18 ≤ y ≤ 62 (keeper excluded) |
 | | `n_att_in_six`, `n_def_in_six` | int | six-yard box = x ≥ 114, 30 ≤ y ≤ 50 |
-| | `n_def_on_posts` | int | defender with x ≥ 118 within 2.5 of y = 36 or y = 44 |
+| | `n_def_on_posts` | int | defender with x ≥ 117 within 2.0 of a post (y = 36 or 44) |
 | | `keeper_x`, `keeper_y` | float | defending keeper, side-normalised |
 | | `visible_frac` | float | fraction of penalty box inside `visible_area` polygon (0–1) |
 | | `n_visible` | int | players in the frame |
@@ -85,7 +90,9 @@ Join to corners on `corner_id`. Build zone-occupancy histograms from this table.
 ## Enums (fixed — code against these, not against whatever strings appear)
 
 ```
-technique : Inswinging | Outswinging | Straight | Short | Unknown
+technique : Inswinging | Outswinging | Straight | Driven | Short | Unknown
+delivery_kind : direct | short | short_second_ball
+sex       : men | women
 side      : left | right
 end_zone  : outside_box | edge_near | edge_central | edge_far | box_near | box_central | box_far | six_near | six_central | six_far
 fc_team   : attacking | defending | none
@@ -94,21 +101,34 @@ fc_team   : attacking | defending | none
 ## Euro 2024 sanity numbers (51 matches)
 
 ```
-corner-type passes 508 | deliveries 398 | short 110
-deliveries per team-game 3.9  (5.0 if short corners counted → matches program doc "~5")
-360 coverage of deliveries 63 % (251/398)
-shot within 10 s 32.7 % | goals 8 (2.0 %) | mean xG per delivery 0.027
-first contact attacking 61 % | median first-contact delay 1.47 s
+corner-type passes 508 | deliveries 405 | short 103
+deliveries per team-game 4.0  (5.0 if short corners counted → matches program doc "~5")
+360 coverage of deliveries 62 % (253/405)
+shot within 10 s 32.8 % | goals 9 (2.2 %, incl. own goals) | mean xG per delivery 0.027
+first contact attacking 52 % | median first-contact delay 1.47 s
 per-team deliveries median 15, min 3, max 32
 ```
 
-## Known limitations / open rules (decide as a group, then change `corners.py`)
+## Rule decisions (2026-11-08) — each chosen on the all-360 data, each a one-line change in `corners.py`
 
-- `possession_retained` threshold (3 events) is arbitrary; adjust or replace with "possession lasted ≥ N s".
-- Short-corner **second ball**: the cross that follows a short corner is a plain pass, not `pass_type == Corner`, so it is currently not linked to its corner. Add if needed for delivery distributions.
-- `n_def_on_posts` uses a 2.5-unit radius; untested against older seasons.
-- Pre-2018 seasons may lack `pass_technique` → `Unknown`. Report its share per competition before using those seasons for technique mix.
-- 360 `visible_area` sometimes cuts the far side of the box; use `visible_frac` to filter (Euro 2024: only 2 frames < 0.8).
+| Rule | Decision | Evidence |
+|---|---|---|
+| Outcome window | **10 s**, same possession. Uncapped `shot_in_possession` / `first_shot_dt` stored for re-binning. | Time to first same-possession shot: median 2.3 s, p75 4.7 s, then a long open-play tail. 5 s captures 76 % of those shots, 10 s 85 %, 15 s 90 %, 20 s 93 %. 10 s sits past the knee without absorbing sustained possession. |
+| First contact | Next `CONTACT_TYPES` event, **skipping incomplete `Ball Receipt*`**; none when the corner goes out. | 37 % of `Ball Receipt*` first contacts had `ball_receipt_outcome = Incomplete` — the receiver never touched the ball. Fix moved first-contact-won from 58 % to 51 %. 99 % of first contacts occur within 5.1 s. |
+| Short corner | Ground pass **ending outside the box**. Ground passes into the box = `Driven` deliveries. | 94 of 925 ground-pass corners ended inside the box (length up to 37); they are low deliveries, not short corners. |
+| Second ball | First same-team pass into the box within 15 s of a short corner. | Links 79 % of short corners (Euro 2024); median 4.4 s after the corner. StatsBomb records no technique on them (`Unknown`/`Driven`). |
+| On a post | x ≥ 117 and within **2.0** of y = 36 / 44. | Goal-line defenders cluster at y 34–38 (near post); radius 2.0 gives 1.0 on-post defender per frame; 1.5 → 0.8, 2.5 → 1.15. Far post (y = 44) is rarely manned. |
+| Visible-area threshold | `visible_frac ≥ 0.8` for clustering. | 10th percentile 0.82; excludes 8 % of frames. |
+| Possession retained | ≥ 3 attacking-team events in the window. | Convention; kept. `poss_duration` is stored for an alternative definition. |
+| k (setups) | Among k within 0.02 silhouette of the best with smallest cluster ≥ 5 %, pick the highest **minimum** hold-one-competition-out ARI (hold-outs need ≥ 50 setups). | all-360: k=3 mean ARI 0.80 but min 0.39 (fails on women's competitions); k=4 mean 0.81, min 0.72; k=5 min 0.54. → k = 4. |
+| Pools for team signatures | **Separate men's / women's pools.** | Women's shot rate 41.6 % vs men's 32.5 %, goal rate 4.1 % vs 2.8 % (all-360). A single pool flags every women's team as "above pool". |
+
+Verification run with the rules above (all-360, 477 matches): full-time scores reconstructed from events match the
+official `matches` table for 477/477 games; zero duplicate corner ids; corner start location at the arc for 99.98 %;
+every `has_360` corner has freeze-frame rows; keeper located in 99 % of frames.
+
+**Still open:** StatsBomb does not record technique for 2018–19 seasons (see full-corpus section) and never flags
+corners as crosses; `n_def_on_posts` is untested on club seasons' camera angles beyond `visible_frac`.
 
 ## 360 competition-seasons (verified 2026-11-07)
 
@@ -151,6 +171,12 @@ With more than one competition in the tag, stability is hold-one-competition-out
 
 **These are setups at delivery, not routines** — the runs between delivery and first contact are not in the data.
 
+`scripts/cluster_outcomes.py` tests whether clusters differ in outcome after adjusting for competition-season
+(logistic regression, match-clustered SEs, LR test on the cluster term). all-360, 2,012 setups: shot within 10 s
+p = 0.011; first contact won p < 0.0001; goal p = 0.46 (≈ 70 goals, underpowered). The six-yard-overload cluster
+(76 % inswingers) wins first contact less often (OR 0.59 [0.47, 0.75]) and produces fewer shots (OR 0.77 [0.61, 0.99])
+than the spread-column cluster. Descriptive, not causal.
+
 ## Week 3 (Owner C): team signatures with shrinkage — `src/p6a/teams.py`, `scripts/team_signatures.py`
 
 ```bash
@@ -164,10 +190,10 @@ informative (team count ≥ 3 or expected count under the pool ≥ 3), so rare z
 Outputs: `team_table_<tag>.parquet/.csv` (one row per team, with `*_signature` strings) and
 `reports/signature_<tag>_<team>.png`.
 
-Euro 2024 examples: Spain inswinging +20 %; Germany outswinging +13 %, box_central +13 %, first contact won 72 % vs 61 %;
+Euro 2024 examples: Spain inswinging +21 %; Germany outswinging +12 %, box_central +12 %;
 Portugal (largest n) shows no signature on any axis — pool-like. Pool teams across competitions by building a multi-competition tag.
 
-## Seven-tournament build (`tournaments7` tag) — results as of 2026-11-07
+## Seven-tournament build (`tournaments7` tag) — 2026-11-07, superseded by `all360` below (numbers predate the Nov 8 rule changes)
 
 `corners_tournaments7` = Euro 2020 + 2024, WC 2022, Women's WC 2023, Women's Euro 2022 + 2025, AFCON 2023.
 3,232 corner-type passes, 2,699 deliveries, 344 matches, 106 teams. Built with
@@ -189,7 +215,7 @@ Portugal (largest n) shows no signature on any axis — pool-like. Pool teams ac
 ## All-360 build (`all360` tag) — 2026-11-07
 
 `make all360` after `python scripts/prefetch.py --all-360` (parallel fetch, ~0.7 s/match). All 12 competition-seasons
-with 360: **477 matches, 4,477 corner-type passes, 3,552 deliveries, 173 teams, 2,143 deliveries with a 360 frame.**
+with 360: **477 matches, 4,477 corner-type passes, 3,646 deliveries, 173 teams, 2,189 deliveries with a 360 frame.**
 The club "seasons" in the open set are single-team subsets (Bundesliga 23/24 = 34 matches, La Liga 20/21 = 35, Ligue 1 = 25 + 32, MLS = 6).
 
 | competition | matches | deliveries | 360 | goal rate |
@@ -200,24 +226,25 @@ The club "seasons" in the open set are single-team subsets (Bundesliga 23/24 = 3
 | MLS 2023 | 6 | 45 | 47 % | 2.2 % |
 | international (7 tournaments) | 344 | 2,699 | 56 % | 3.0 % |
 
-Clustering on 1,975 eligible frames: **k = 4, silhouette 0.38, hold-one-competition-out ARI 0.69–0.89**
-(Euro 0.78, Ligue 1 0.87, WC 0.72, La Liga 0.89, WWC 0.69, Bundesliga 0.78, WEuro 0.88). Same four setup types.
-Largest-n teams: PSG 184 deliveries (cluster 2 +17 %), Bayer Leverkusen 160 (inswinging +10 %, six_central +6 %), Spain Women's 136.
+Clustering on 2,012 eligible frames: **k = 4 (by minimum hold-out ARI), silhouette 0.38, hold-one-competition-out ARI 0.72–0.94**
+(Euro 0.78, Ligue 1 0.87, WC 0.73, La Liga 0.89, WWC 0.72, Bundesliga 0.78, WEuro 0.94). Same four setup types.
+Largest-n teams: PSG 186 deliveries (inswinging +7 %, cluster 1 +13 %), Bayer Leverkusen 168 (inswinging +11 %), Spain Women's 141 (outswinging +12 %).
 
 ## Full open corpus (`all` tag) — 2026-11-07
 
 `python scripts/prefetch.py --all --workers 8` (~20 min) then `make all`.
-**3,961 matches, 80 competition-seasons, 38,799 corner-type passes, 31,572 deliveries, 358 teams.**
-Delivery/outcome statistics only for most of it: 360 covers 2,143 deliveries (7 %).
+**3,961 matches, 80 competition-seasons, 38,799 corner-type passes, 32,567 deliveries (6,232 short, of which 64 % have a linked second ball), 358 teams.**
+Delivery/outcome statistics only for most of it: 360 covers 2,189 deliveries (7 %). Men's deliveries 24,684, women's 7,883.
 
 | | value |
 |---|---|
-| deliveries per team-game | 3.99 (5.0 incl. short) — matches the program doc's "~5" |
-| shot within 10 s | 33.2 % |
-| goal rate | 3.34 % (1,054 goals) |
-| first contact won by attack | 57 % |
-| largest team samples | Barcelona 2,102 (La Liga 2004–2020); Man City WFC 474; Chelsea FCW 443; Arsenal WFC 441 |
+| deliveries per team-game | 4.11 (4.9 incl. short) — matches the program doc's "~5" |
+| shot within 10 s | 33.1 % |
+| goal rate | 3.32 % (1,082 goals incl. own goals) |
+| first contact won by attack | 49 % (after excluding incomplete receipts) |
+| technique mix (deliveries) | inswinging 15,740 · outswinging 11,001 · straight 3,402 · driven 995 · unknown 1,429 |
+| largest team samples | Barcelona 2,150 (La Liga 2004–2020); Man City WFC, Chelsea FCW, Arsenal WFC ≈ 440–480 |
 
 **Technique coverage gap:** `pass_technique` is absent for FIFA World Cup 2018 (100 %), NWSL 2018 (100 %),
 FA WSL 2018/19 (74 %) and the small Champions League final files 2009–2017 → `technique = Unknown` for 44 % of
-2018–19 deliveries. Exclude those competition-seasons from technique mixes (end zone and outcomes are fine).
+2018–19 deliveries (1,429 deliveries overall). Exclude those competition-seasons from technique mixes (end zone and outcomes are fine).

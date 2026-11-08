@@ -25,7 +25,7 @@ from p6a import load, teams, setups  # noqa: E402
 args = sys.argv[1:]
 tag = args[0].removeprefix("corners_")
 c = teams.load_table(tag)
-pool = teams.pooled(c)
+pool = teams.pooled_by_sex(c)
 tbl = pd.read_parquet(load.PROCESSED / f"team_table_{tag}.parquet")
 if args[1] == "--top":
     team_list = tbl.team.head(int(args[2])).tolist()

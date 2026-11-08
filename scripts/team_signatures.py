@@ -21,9 +21,10 @@ tag = sys.argv[1].removeprefix("corners_") if len(sys.argv) > 1 else "55_282"
 n_ex = int(sys.argv[2]) if len(sys.argv) > 2 else 3
 
 c = teams.load_table(tag)
-pool = teams.pooled(c)
+pool = teams.pooled_by_sex(c)
 print(f"deliveries: {len(c)} | teams: {c.team.nunique()} | alpha = {teams.ALPHA}")
-print("pool rates:", {k: round(pool[k], 3) for k in teams.RATES}, "| xG/corner", round(pool["xg_per_corner"], 3))
+for sx, pl in pool.items():
+    print(f"pool[{sx}] rates:", {k: round(pl[k], 3) for k in teams.RATES}, "| xG/corner", round(pl["xg_per_corner"], 3))
 
 tbl = teams.all_teams_table(c, pool)
 tbl.to_parquet(load.PROCESSED / f"team_table_{tag}.parquet", index=False)

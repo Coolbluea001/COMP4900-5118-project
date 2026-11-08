@@ -33,8 +33,14 @@ print(f"features: {H.shape[1]}  | mean attackers counted {H.filter(like='att_').
 sel = setups.model_selection(H)
 sel.to_csv(load.REPORTS / f"clusters_{tag}_selection.csv", index=False)
 print(sel.round(3).to_string(index=False))
-k = k_arg or setups.choose_k(sel, len(H))
-print(f"-> k = {k} ({'given' if k_arg else 'best silhouette with min cluster >= 5%'})  features={setups.DEFAULT_FEATURES}")
+groups = elig.set_index("corner_id").loc[H.index, "competition"] if elig.competition_id.nunique() > 1 else None
+if k_arg:
+    k, cand = k_arg, None
+else:
+    k, cand = setups.choose_k(sel, len(H), h=H, groups=groups)
+    print("candidates (silhouette within 0.02 of best, min cluster >= 5%):"); print(cand[["k", "kmeans_silhouette", "min_cluster", "mean_ari", "min_ari"]].round(3).to_string(index=False))
+    cand.to_csv(load.REPORTS / f"clusters_{tag}_candidates.csv", index=False)
+print(f"-> k = {k} ({'given' if k_arg else 'highest minimum hold-out ARI among near-best silhouettes'})  features={setups.DEFAULT_FEATURES}")
 
 scaler, model = setups.fit(H, k)
 labels = setups.predict(scaler, model, H)

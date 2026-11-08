@@ -10,6 +10,8 @@ so y increases away from the taker: low y = near post, high y = far post.
 """
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pandas as pd
 from shapely.geometry import Polygon, box as shp_box
@@ -30,19 +32,36 @@ CONTACT_TYPES = {
     "Foul Committed", "Foul Won", "Own Goal Against", "Own Goal For",
 }
 
+POST_RADIUS = 2.0        # StatsBomb units (~yards) around y=36 / y=44 on the goal line
+SECOND_BALL_WINDOW_S = 15.0
+
 ENUMS = {
-    "technique": ["Inswinging", "Outswinging", "Straight", "Short", "Unknown"],
+    # Driven = ground/low delivery into the box with no StatsBomb technique recorded
+    "technique": ["Inswinging", "Outswinging", "Straight", "Driven", "Short", "Unknown"],
     "side": ["left", "right"],
     "end_zone": ["outside_box", "edge_near", "edge_central", "edge_far",
                  "box_near", "box_central", "box_far", "six_near", "six_central", "six_far"],
     "fc_team": ["attacking", "defending", "none"],
+    "delivery_kind": ["direct", "short", "short_second_ball"],
+    "sex": ["men", "women"],
 }
+
+WOMEN_RE = re.compile(r"women|wsl|nwsl", re.I)
+
+
+def in_box(x: float, y: float) -> bool:
+    return bool(x >= 102 and 18 <= y <= 62) if not (np.isnan(x) or np.isnan(y)) else False
 
 
 # ---- helpers -----------------------------------------------------------------
 def _ts_seconds(ts: str) -> float:
     h, m, s = ts.split(":")
     return int(h) * 3600 + int(m) * 60 + float(s)
+
+
+def _flag(v) -> bool:
+    """StatsBomb boolean flags arrive as True / NaN, or as the string 'True' from the cache."""
+    return v is True or v == "True" or (isinstance(v, (bool, np.bool_)) and bool(v))
 
 
 def _xy(loc) -> tuple[float, float]:
@@ -114,15 +133,18 @@ def extract_match(match_id: int, meta: pd.Series) -> tuple[pd.DataFrame, pd.Data
         # --- delivery ---------------------------------------------------
         height = c.get("pass_height")
         raw_tech = c.get("pass_technique")
-        if height == "Ground Pass":
-            is_short, technique = True, "Short"
-        elif isinstance(raw_tech, str) and raw_tech in ENUMS["technique"]:
-            is_short, technique = False, raw_tech
-        else:
-            is_short, technique = False, "Unknown"
         ex, ey = _xy(c.get("pass_end_location"))
         ey_n = normalise_y(ey, side) if not np.isnan(ey) else np.nan
         zone = end_zone(ex, ey_n)
+        ends_in_box = in_box(ex, ey)
+        if height == "Ground Pass" and not ends_in_box:
+            is_short, technique = True, "Short"           # played short, outside the box
+        elif isinstance(raw_tech, str) and raw_tech in ENUMS["technique"]:
+            is_short, technique = False, raw_tech
+        elif height == "Ground Pass" and ends_in_box:
+            is_short, technique = False, "Driven"         # low delivery into the box
+        else:
+            is_short, technique = False, "Unknown"
 
         # --- score state before the corner -------------------------------
         before = ev.iloc[:i]
@@ -132,7 +154,11 @@ def extract_match(match_id: int, meta: pd.Series) -> tuple[pd.DataFrame, pd.Data
         # --- first contact: next contact-type event after the corner -----
         after = ev.iloc[i + 1:]
         same_period = after[after["period"] == c["period"]]
-        fc = same_period[same_period["type"].isin(CONTACT_TYPES)].head(1)
+        contacts = same_period[same_period["type"].isin(CONTACT_TYPES)]
+        # a Ball Receipt* with an outcome (Incomplete) means the receiver never touched it
+        if "ball_receipt_outcome" in contacts:
+            contacts = contacts[~((contacts["type"] == "Ball Receipt*") & contacts["ball_receipt_outcome"].notna())]
+        fc = contacts.head(1) if c.get("pass_outcome") != "Out" else contacts.head(0)
         if len(fc):
             fc = fc.iloc[0]
             fcx, fcy = _xy(fc["location"])
@@ -151,6 +177,10 @@ def extract_match(match_id: int, meta: pd.Series) -> tuple[pd.DataFrame, pd.Data
         # --- outcome window: same possession, <= 10 s --------------------
         win = same_period[(same_period["possession"] == c["possession"])
                           & (same_period["t"] - c["t"] <= OUTCOME_WINDOW_S)]
+        poss = same_period[same_period["possession"] == c["possession"]]
+        poss_shots = poss[poss["type"] == "Shot"]
+        first_shot_dt = float(poss_shots["t"].iloc[0] - c["t"]) if len(poss_shots) else np.nan
+        poss_duration = float(poss["t"].max() - c["t"]) if len(poss) else 0.0
         shots = win[win["type"] == "Shot"]
         shot_xg = shots["shot_statsbomb_xg"].max() if len(shots) else np.nan
         goal = bool((shots.get("shot_outcome") == "Goal").any()) if len(shots) else False
@@ -168,6 +198,25 @@ def extract_match(match_id: int, meta: pd.Series) -> tuple[pd.DataFrame, pd.Data
         n_att = int((win["team"] == team).sum())
         retained = n_att >= 3
 
+        # --- short corner: link the second-ball delivery into the box ------
+        second_ball = dict(sb_event_id=None, sb_player=None, sb_dt=np.nan, sb_height=None,
+                           sb_technique=None, sb_end_x=np.nan, sb_end_y_norm=np.nan, sb_end_zone=None)
+        delivery_kind = "short" if is_short else "direct"
+        if is_short:
+            cand = poss[(poss["type"] == "Pass") & (poss["team"] == team)
+                        & (poss["t"] - c["t"] <= SECOND_BALL_WINDOW_S)]
+            for _, sbp in cand.iterrows():
+                sx, sy = _xy(sbp.get("pass_end_location"))
+                if in_box(sx, sy):
+                    syn = normalise_y(sy, side)
+                    st = sbp.get("pass_technique")
+                    second_ball = dict(sb_event_id=sbp["id"], sb_player=sbp.get("player"), sb_dt=float(sbp["t"] - c["t"]),
+                                       sb_height=sbp.get("pass_height"),
+                                       sb_technique=st if isinstance(st, str) else ("Driven" if sbp.get("pass_height") == "Ground Pass" else "Unknown"),
+                                       sb_end_x=sx, sb_end_y_norm=syn, sb_end_zone=end_zone(sx, syn))
+                    delivery_kind = "short_second_ball"
+                    break
+
         # --- 360 ---------------------------------------------------------
         has_360 = c["id"] in frame_ids
         f360 = dict(has_360=has_360, n_att_in_box=np.nan, n_def_in_box=np.nan,
@@ -181,22 +230,22 @@ def extract_match(match_id: int, meta: pd.Series) -> tuple[pd.DataFrame, pd.Data
             for _, p in f.iterrows():
                 px, py = _xy(p["location"])
                 py = normalise_y(py, side)
-                in_box = 102 <= px <= 120 and 18 <= py <= 62
-                in_six = 114 <= px <= 120 and 30 <= py <= 50
+                p_box = 102 <= px <= 120 and 18 <= py <= 62
+                p_six = 114 <= px <= 120 and 30 <= py <= 50
                 if p["keeper"] and not p["teammate"]:
                     f360["keeper_x"], f360["keeper_y"] = px, py
                     continue
                 if p["teammate"]:
-                    att += in_box; att6 += in_six
+                    att += p_box; att6 += p_six
                 else:
-                    def_ += in_box; def6 += in_six
-                    # on a post: within 2 units of the goal line and near a post
-                    if px >= 118 and (abs(py - 36) <= 2.5 or abs(py - 44) <= 2.5):
+                    def_ += p_box; def6 += p_six
+                    # on a post: within 3 units of the goal line and POST_RADIUS of a post (y=36 or 44)
+                    if px >= 117 and (abs(py - 36) <= POST_RADIUS or abs(py - 44) <= POST_RADIUS):
                         posts += 1
                 players.append(dict(
                     corner_id=c["id"], match_id=match_id, teammate=bool(p["teammate"]),
                     keeper=bool(p["keeper"]), actor=bool(p["actor"]), x=px, y=py,
-                    in_box=in_box, in_six=in_six,
+                    in_box=p_box, in_six=p_six,
                 ))
             f360.update(n_att_in_box=att, n_def_in_box=def_, n_att_in_six=att6,
                         n_def_in_six=def6, n_def_on_posts=posts)
@@ -205,19 +254,21 @@ def extract_match(match_id: int, meta: pd.Series) -> tuple[pd.DataFrame, pd.Data
             corner_id=c["id"], match_id=match_id,
             competition_id=meta["competition_id"], season_id=meta["season_id"],
             competition=meta["competition_name"], season=meta["season_name"],
+            sex="women" if WOMEN_RE.search(str(meta["competition_name"])) else "men",
             team=team, opponent=opp, taker=c.get("player"), taker_id=c.get("player_id"),
             side=side, period=int(c["period"]), minute=int(c["minute"]), second=int(c["second"]),
             score_for=g_for, score_against=g_against, score_diff_before=g_for - g_against,
-            is_short=is_short, technique=technique, pass_technique_raw=raw_tech,
+            is_short=is_short, delivery_kind=delivery_kind, technique=technique, pass_technique_raw=raw_tech,
             height=height, length=c.get("pass_length"), angle=c.get("pass_angle"),
             body_part=c.get("pass_body_part"), end_x=ex, end_y=ey, end_y_norm=ey_n,
             end_zone=zone, recipient=c.get("pass_recipient"), pass_outcome=c.get("pass_outcome"),
-            is_cross=bool(c.get("pass_cross") is True), aerial_won=bool(c.get("pass_aerial_won") is True),
-            shot_assist=bool(c.get("pass_shot_assist") is True),
+            shot_assist=_flag(c.get("pass_shot_assist")), goal_assist=_flag(c.get("pass_goal_assist")),
             **fc_rec,
             n_events_in_window=len(win), shot_in_window=len(shots) > 0,
             shot_xg=shot_xg, goal=goal, own_goal_for=own_goal_for, possession_retained=retained,
-            outcome_chain=chain,
+            outcome_chain=chain, shot_in_possession=len(poss_shots) > 0, first_shot_dt=first_shot_dt,
+            poss_duration=poss_duration,
+            **second_ball,
             **f360,
         ))
 

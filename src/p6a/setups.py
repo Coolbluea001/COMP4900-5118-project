@@ -25,6 +25,7 @@ Y_EDGES = [0.0, 18.0, 30.0, 50.0, 62.0, 80.0]  # near-wide | near | central | fa
 X_LABELS = ["out", "edge", "box", "six"]
 Y_LABELS = ["nwide", "near", "cen", "far", "fwide"]
 MIN_VISIBLE_FRAC = 0.8
+MIN_HOLDOUT_N = 50       # a hold-out competition needs at least this many setups to count
 
 
 def feature_names() -> list[str]:
@@ -108,10 +109,23 @@ def model_selection(h: pd.DataFrame, ks=range(2, 9), seed: int = 0, features: st
     return pd.DataFrame(rows)
 
 
-def choose_k(sel: pd.DataFrame, n: int, min_frac: float = 0.05) -> int:
-    """Best silhouette among k whose smallest cluster holds >= min_frac of setups."""
+def choose_k(sel: pd.DataFrame, n: int, min_frac: float = 0.05, h: pd.DataFrame | None = None,
+             groups: pd.Series | None = None, sil_tol: float = 0.02) -> tuple[int, pd.DataFrame]:
+    """k = highest MINIMUM hold-out ARI among the k whose silhouette is within sil_tol of
+    the best and whose smallest cluster holds >= min_frac of setups. Without groups
+    (single competition) falls back to best silhouette. Returns (k, candidates table)."""
     ok = sel[sel.min_cluster >= min_frac * n]
-    return int((ok if len(ok) else sel).sort_values("kmeans_silhouette", ascending=False).iloc[0].k)
+    ok = ok if len(ok) else sel
+    best = ok.kmeans_silhouette.max()
+    cand = ok[ok.kmeans_silhouette >= best - sil_tol].copy()
+    if groups is None or h is None or groups.nunique() < 2 or len(cand) == 1:
+        cand["mean_ari"] = np.nan
+        return int(cand.sort_values("kmeans_silhouette", ascending=False).iloc[0].k), cand
+    stabs = {int(k): holdout_stability(h, groups, int(k)) for k in cand.k}
+    cand["mean_ari"] = [stabs[int(k)].ari.mean() for k in cand.k]
+    cand["min_ari"] = [stabs[int(k)].ari.min() for k in cand.k]
+    # worst-case transfer across competitions is the criterion (independence hygiene)
+    return int(cand.sort_values(["min_ari", "kmeans_silhouette"], ascending=False).iloc[0].k), cand
 
 
 def holdout_stability(h: pd.DataFrame, groups: pd.Series, k: int, seed: int = 0) -> pd.DataFrame:
@@ -121,7 +135,7 @@ def holdout_stability(h: pd.DataFrame, groups: pd.Series, k: int, seed: int = 0)
     rows = []
     for g in groups.unique():
         test = groups == g
-        if test.sum() < 5 * k or (~test).sum() < 5 * k:
+        if test.sum() < max(5 * k, MIN_HOLDOUT_N) or (~test).sum() < 5 * k:
             continue
         s_tr, m_tr = fit(h[~test], k, seed=seed)
         s_te, m_te = fit(h[test], k, seed=seed)
