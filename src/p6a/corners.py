@@ -29,8 +29,10 @@ OUTCOME_WINDOW_S = 10.0
 CONTACT_TYPES = {
     "Ball Receipt*", "Clearance", "Shot", "Duel", "Pass", "Interception",
     "Goal Keeper", "Block", "Ball Recovery", "Miscontrol", "Dribble",
-    "Foul Committed", "Foul Won", "Own Goal Against", "Own Goal For",
+    "Own Goal Against", "Own Goal For",
 }
+# a corner with one of these outcomes is dead: no first contact, no outcome window
+DEAD_BALL_OUTCOMES = {"Out", "Pass Offside", "Injury Clearance"}
 
 POST_RADIUS = 2.0        # StatsBomb units (~yards) around y=36 / y=44 on the goal line
 SECOND_BALL_WINDOW_S = 15.0
@@ -81,7 +83,7 @@ def end_zone(x: float, y: float) -> str:
     depth:  edge 102-108 | box 108-114 | six 114-120  (six = goal line to 6-yd line)
     width:  near < 30    | central 30-50 | far > 50   (30-50 = width of the 6-yd box)
     """
-    if np.isnan(x) or x < 102 or np.isnan(y):
+    if np.isnan(x) or np.isnan(y) or x < 102 or y < 18 or y > 62:
         return "outside_box"
     band = "edge" if x < 108 else "box" if x < 114 else "six"
     lat = "near" if y < 30 else "central" if y <= 50 else "far"
@@ -158,7 +160,11 @@ def extract_match(match_id: int, meta: pd.Series) -> tuple[pd.DataFrame, pd.Data
         # a Ball Receipt* with an outcome (Incomplete) means the receiver never touched it
         if "ball_receipt_outcome" in contacts:
             contacts = contacts[~((contacts["type"] == "Ball Receipt*") & contacts["ball_receipt_outcome"].notna())]
-        fc = contacts.head(1) if c.get("pass_outcome") != "Out" else contacts.head(0)
+        # StatsBomb logs an "Aerial Lost" Duel for the LOSER; the winner's touch is the next event
+        if "duel_type" in contacts:
+            contacts = contacts[~((contacts["type"] == "Duel") & (contacts["duel_type"] == "Aerial Lost"))]
+        dead = c.get("pass_outcome") in DEAD_BALL_OUTCOMES
+        fc = contacts.head(0) if dead else contacts.head(1)
         if len(fc):
             fc = fc.iloc[0]
             fcx, fcy = _xy(fc["location"])
@@ -178,13 +184,13 @@ def extract_match(match_id: int, meta: pd.Series) -> tuple[pd.DataFrame, pd.Data
         win = same_period[(same_period["possession"] == c["possession"])
                           & (same_period["t"] - c["t"] <= OUTCOME_WINDOW_S)]
         poss = same_period[same_period["possession"] == c["possession"]]
-        poss_shots = poss[poss["type"] == "Shot"]
+        poss_shots = poss[(poss["type"] == "Shot") & (poss["team"] == team)]
         first_shot_dt = float(poss_shots["t"].iloc[0] - c["t"]) if len(poss_shots) else np.nan
         poss_duration = float(poss["t"].max() - c["t"]) if len(poss) else 0.0
-        shots = win[win["type"] == "Shot"]
+        shots = win[(win["type"] == "Shot") & (win["team"] == team)]
         shot_xg = shots["shot_statsbomb_xg"].max() if len(shots) else np.nan
         goal = bool((shots.get("shot_outcome") == "Goal").any()) if len(shots) else False
-        own_goal_for = bool((win["type"] == "Own Goal For").any())
+        own_goal_for = bool(((win["type"] == "Own Goal For") & (win["team"] == team)).any())
         goal = goal or own_goal_for
         # literal outcome chain: event types in the window, attacking team upper-case,
         # defending team lower-case, e.g. "BALL RECEIPT*>SHOT" or "clearance>ball recovery>PASS"
@@ -229,19 +235,21 @@ def extract_match(match_id: int, meta: pd.Series) -> tuple[pd.DataFrame, pd.Data
             att = def_ = att6 = def6 = posts = 0
             for _, p in f.iterrows():
                 px, py = _xy(p["location"])
+                px = min(px, 120.0)                 # 360 locations can sit just past the goal line
                 py = normalise_y(py, side)
-                p_box = 102 <= px <= 120 and 18 <= py <= 62
-                p_six = 114 <= px <= 120 and 30 <= py <= 50
-                if p["keeper"] and not p["teammate"]:
+                p_box = px >= 102 and 18 <= py <= 62
+                p_six = px >= 114 and 30 <= py <= 50
+                is_keeper = bool(p["keeper"])
+                if is_keeper and not p["teammate"]:
                     f360["keeper_x"], f360["keeper_y"] = px, py
-                    continue
-                if p["teammate"]:
-                    att += p_box; att6 += p_six
-                else:
-                    def_ += p_box; def6 += p_six
-                    # on a post: within 3 units of the goal line and POST_RADIUS of a post (y=36 or 44)
-                    if px >= 117 and (abs(py - 36) <= POST_RADIUS or abs(py - 44) <= POST_RADIUS):
-                        posts += 1
+                if not is_keeper:                   # keepers (either side) never count as box players
+                    if p["teammate"]:
+                        att += p_box; att6 += p_six
+                    else:
+                        def_ += p_box; def6 += p_six
+                        # on a post: within 3 units of the goal line and POST_RADIUS of a post (y=36 or 44)
+                        if px >= 117 and (abs(py - 36) <= POST_RADIUS or abs(py - 44) <= POST_RADIUS):
+                            posts += 1
                 players.append(dict(
                     corner_id=c["id"], match_id=match_id, teammate=bool(p["teammate"]),
                     keeper=bool(p["keeper"]), actor=bool(p["actor"]), x=px, y=py,

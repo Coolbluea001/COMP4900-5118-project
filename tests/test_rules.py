@@ -13,6 +13,7 @@ def test_end_zone_grid():
     assert end_zone(110, 60) == "box_far"
     assert end_zone(104, 40) == "edge_central"
     assert end_zone(95, 40) == "outside_box"
+    assert end_zone(118, 70) == "outside_box" and end_zone(110, 10) == "outside_box"
     assert end_zone(np.nan, 40) == "outside_box"
 
 def test_short_and_driven_rules():
@@ -53,4 +54,8 @@ def test_extract_match_regression():
     assert c.loc[~c.is_short, "sb_event_id"].isna().all()
     assert (c.sb_dt.dropna() > 0).all()
     assert (c.first_shot_dt.dropna() >= 0).all() and (c.poss_duration >= 0).all()
-    assert len(p) == 57                       # 3 frames x 20 visible players, 1 keeper excluded each
+    assert len(p) == 60                       # 3 frames x 20 visible players, keepers included
+    assert p.keeper.sum() == 3
+    assert not c.fc_type.isin(["Duel", "Foul Committed", "Foul Won"]).any()
+    # zones respect the box: short corners (outside the box by definition) never get a box zone
+    assert c.loc[c.is_short, "end_zone"].astype(str).eq("outside_box").all()

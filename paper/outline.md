@@ -30,8 +30,8 @@ One paragraph: data reality (360 gives setup + first contact, not runs), corpus 
 - Features: attacker counts in 9 in-box cells, sqrt. Why not defenders (Table 2: feature-set comparison from README Week-2 section). ✅
 - Fig 3: `reports/clusters_tournaments7.png` — four centroid heatmaps with n, shot %, xG. ✅
 - Table 3: `reports/clusters_tournaments7_stability.csv` — hold-one-competition-out ARI 0.73–0.78. ✅
-- Interpretation: column spread / six-yard overload / penalty-spot group / penalty-spot block. Inswing share differs by cluster (34 %–79 %).
-- Cluster outcome differences after competition adjustment (`reports/cluster_outcomes_all360.csv`): shot p = 0.011, first contact p < 0.0001, goal p = 0.46 (underpowered). Six-yard overload: OR 0.59 for first contact, 0.77 for shot vs spread column. ✅ Descriptive, not causal — say so.
+- Interpretation: the four clusters differ in DEPTH (edge / penalty spot / six-yard stacking), not lateral position — finer width bins drop hold-out ARI to 0.26–0.42. Inswing share differs by cluster (37 %–76 %). Cluster key table in README.
+- Cluster outcome differences after competition adjustment (`reports/cluster_outcomes_all360.csv`): shot p = 0.011, first contact p < 0.0001, goal p = 0.46 (underpowered). Cluster 2 (penalty-spot group + six-yard line, no edge presence, 76 % inswing): OR 0.60 for first contact, 0.77 for shot vs spread column. ✅ Descriptive, not causal — say so.
 - k selection: silhouette near-tie between 3/4/5; chosen by minimum hold-out ARI (k=4: 0.72–0.94). Appendix: candidates table `reports/clusters_all360_candidates.csv`. ✅
 
 ## 5. Team signatures (C) 🔧

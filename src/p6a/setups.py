@@ -34,7 +34,7 @@ def feature_names() -> list[str]:
 
 def zone_histograms(players: pd.DataFrame) -> pd.DataFrame:
     """One row per corner_id; columns = att_/def_ counts per grid cell."""
-    p = players[~players.keeper].copy()
+    p = players[~players.keeper & ~players.actor].copy()   # no keepers, no taker
     p["xi"] = np.clip(np.digitize(p.x, X_EDGES) - 1, 0, len(X_LABELS) - 1)
     p["yi"] = np.clip(np.digitize(p.y, Y_EDGES) - 1, 0, len(Y_LABELS) - 1)
     p["cell"] = np.where(p.teammate, "att", "def") + "_" + \
@@ -122,13 +122,17 @@ def choose_k(sel: pd.DataFrame, n: int, min_frac: float = 0.05, h: pd.DataFrame 
         cand["mean_ari"] = np.nan
         return int(cand.sort_values("kmeans_silhouette", ascending=False).iloc[0].k), cand
     stabs = {int(k): holdout_stability(h, groups, int(k)) for k in cand.k}
+    if any(len(v) == 0 for v in stabs.values()):   # no hold-out group large enough
+        cand["mean_ari"] = np.nan; cand["min_ari"] = np.nan
+        return int(cand.sort_values("kmeans_silhouette", ascending=False).iloc[0].k), cand
     cand["mean_ari"] = [stabs[int(k)].ari.mean() for k in cand.k]
     cand["min_ari"] = [stabs[int(k)].ari.min() for k in cand.k]
     # worst-case transfer across competitions is the criterion (independence hygiene)
     return int(cand.sort_values(["min_ari", "kmeans_silhouette"], ascending=False).iloc[0].k), cand
 
 
-def holdout_stability(h: pd.DataFrame, groups: pd.Series, k: int, seed: int = 0) -> pd.DataFrame:
+def holdout_stability(h: pd.DataFrame, groups: pd.Series, k: int, seed: int = 0,
+                      features: str = DEFAULT_FEATURES) -> pd.DataFrame:
     """For each group g: fit on all other groups, predict g; fit on g alone,
     predict g; report adjusted Rand index between the two labelings.
     ARI ≈ 1 means the clusters found elsewhere are the clusters found in g."""
@@ -137,8 +141,8 @@ def holdout_stability(h: pd.DataFrame, groups: pd.Series, k: int, seed: int = 0)
         test = groups == g
         if test.sum() < max(5 * k, MIN_HOLDOUT_N) or (~test).sum() < 5 * k:
             continue
-        s_tr, m_tr = fit(h[~test], k, seed=seed)
-        s_te, m_te = fit(h[test], k, seed=seed)
+        s_tr, m_tr = fit(h[~test], k, seed=seed, features=features)
+        s_te, m_te = fit(h[test], k, seed=seed, features=features)
         a = predict(s_tr, m_tr, h[test]); b = predict(s_te, m_te, h[test])
         rows.append(dict(holdout=g, n=int(test.sum()), ari=adjusted_rand_score(a, b)))
     return pd.DataFrame(rows)
