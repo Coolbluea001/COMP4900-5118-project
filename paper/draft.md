@@ -1,0 +1,298 @@
+# Setups, not routines: what open event and 360 data can tell you about corner kicks
+
+**Draft v0.1 — 2026-11-08.** CARDS Project 6, sub-project P6-a. COMP 4900 / 5118, Carleton University.
+Authors: Mohammed Akeef, Ryan Herzog, Antony Ren.
+Every number below is produced by the pipeline in the project repository; the section headings name the file that
+produces each table or figure. Items marked *[verify]* need a teammate's check before submission.
+
+## Abstract
+
+Corner kicks are the most rehearsed phase of soccer, yet most set-piece analysis relies on tracking data or video
+that is not publicly available. We ask how much of a team's corner-kick behaviour can be recovered from free, public
+event data. Using StatsBomb open data (3,961 matches, 80 competition-seasons) and its 360 freeze frames (477 matches),
+we build a corpus of 38,799 corners (32,567 deliveries into the box; 6,232 played short) with delivery technique,
+target zone, first contact, and a ten-second outcome chain, and for 2,189 deliveries a snapshot of where every
+visible player stands at the moment of delivery. Clustering attacker positions yields four setup types that recur
+across men's and women's, club and international competitions (hold-one-competition-out adjusted Rand index
+0.72–0.94); the types differ in how deep attackers stack between the edge of the box and the six-yard line, not in
+lateral position, which does not cluster reproducibly. After adjusting for competition, setup type is associated
+with the probability of winning first contact (p < 0.0001) and of a shot within ten seconds (p = 0.011) but not
+detectably with goals. Per-team delivery, setup and outcome distributions, estimated with empirical-Bayes shrinkage,
+show stable team signatures once sample size is handled honestly. We release the corpus, the rules that define it,
+and a dossier template with explicit placeholders for what event data cannot see: the runs between delivery and
+first touch.
+
+## 1. Introduction
+
+Roughly one corner in thirty becomes a goal, and the variance across teams is large enough that clubs rehearse
+routines, employ set-piece coaches, and scout opponents' corners from video [41]. The modelling frontier —
+TacticAI's receiver and shot prediction from tracking data [40], and the routine-vocabulary work of Shaw and
+Gopaladesikan [41] — presupposes player tracking. Most of the people who would use such tools do not have it.
+
+This paper asks a narrower, practical question: **with only public event data, what can be said reliably about how a
+team attacks corners?** StatsBomb's open data records every corner with its delivery technique and end location,
+and for a subset of competitions adds "360" freeze frames: the positions of all visible players at the moment of
+each event. We treat this as a scouting problem under data constraints and make four contributions.
+
+1. **An open corner corpus and schema** (Section 3): one row per corner with a documented, deterministic rule for
+   every derived field, each rule chosen on evidence and reported with its sensitivity.
+2. **Static setup types** (Section 4): a clustering of attacker positions at delivery that is validated by holding
+   out whole competitions, with a negative result about lateral position that bounds what the data supports.
+3. **Shrunk team signatures** (Section 5): per-team distributions that compare each team to the pool of its own sex
+   and flag only departures the sample can bear.
+4. **A dossier skeleton** (Section 6) that separates what this data shows from what later sub-projects
+   (run routines, defensive recommendations) must add.
+
+We are explicit about the central limitation: freeze frames show where players *stand* when the ball is kicked,
+not the runs they make in the two to three seconds before first contact. These are setups, not routines.
+
+## 2. Data
+
+### 2.1 Source and coverage (`scripts/sanity.py`, README Reference F, I, J)
+
+StatsBomb open data [1] is distributed under an attribution, non-commercial licence. We use all 80
+competition-seasons available on 7 November 2026: 3,961 matches, of which 477 across 12 competition-seasons carry
+360 freeze frames (Euro 2020 and 2024, World Cup 2022, Women's World Cup 2023, Women's Euro 2022 and 2025, AFCON 2023,
+and single-club subsets of the Bundesliga 2023/24, La Liga 2020/21, Ligue 1 2021/22 and 2022/23, and MLS 2023).
+Two coverage facts matter for everything that follows. AFCON 2023 is catalogued as 360-available but contains no
+freeze frames. And 360 coverage is partial even within 360 competitions: 60 % of deliveries have a frame
+(57–91 % by competition), and 7 % of the whole corpus.
+
+**Table 1 — Coverage by competition group** (`reports/sanity_corners_all360.txt`; full-corpus from `corners_all`)
+
+| Group | Matches | Deliveries | With 360 | Shot ≤ 10 s | Goal |
+|---|---|---|---|---|---|
+| Men's international (Euro 20/24, WC 22, AFCON 23) | 218 | 1,666 | 46% | 32% | 2.6% |
+| Women's international (WWC 23, WEuro 22/25) | 126 | 1,109 | 71% | 42% | 4.1% |
+| Club subsets with 360 (Bundesliga, La Liga, Ligue 1, MLS) | 132 | 871 | 73% | 33% | 3.2% |
+| **All 360 competition-seasons** | **477** | **3,646** | **60 %** | **35 %** | **3.2 %** |
+| **Whole open corpus** | **3,961** | **32,567** | **7 %** | **33 %** | **3.3 %** |
+
+### 2.2 What a corner looks like in the data
+
+A corner is a `Pass` event with `pass_type = Corner`, taken from (120, 0.1) or (120, 80) on StatsBomb's
+120 × 80 pitch (99.98 % of corners start within one unit of the arc). StatsBomb records the delivery technique
+(in-swinging, out-swinging, straight) on 96 % of deliveries; it is absent for World Cup 2018, NWSL 2018 and FA WSL
+2018/19, which we exclude from technique mixes. Freeze frames give each visible player's position, whether they are
+a teammate of the taker, and the camera's visible-area polygon; a median frame shows 19 players.
+
+## 3. The corner table (`src/p6a/corners.py`; README Reference A, E)
+
+Every derived field is a deterministic rule on StatsBomb columns, and the raw value is stored beside the label so a
+rule change is one line and a rebuild. We describe the rules that required a decision, and the evidence for each.
+
+**Side normalisation.** Right-side corners are mirrored (y → 80 − y) so every corner is taken from y ≈ 0 and low y
+means the near post. All zones, first-contact locations and freeze-frame positions use the normalised frame.
+
+**Short vs delivered.** A ground pass that ends outside the penalty area is a short corner (16 % of corners). A
+ground pass that ends inside the box is not short: it is a low, driven delivery (995 cases, 3 % of deliveries), for
+which StatsBomb records no technique; we label it `Driven`. For short corners we link the first subsequent pass by
+the same team into the box within 15 s (found for 64 %); the second ball carries no technique field either.
+
+**Target zone.** A 3 × 3 grid over the penalty area — depth edge (102–108) / box (108–114) / six (114–120), width
+near (< 30) / central (30–50) / far (> 50) — plus outside-box. 80 % of deliveries land in the two central cells
+(`box_central` 41 %, `six_central` 39 %); the grid is deliberately coarse, and the raw end location is stored.
+
+**First contact.** The next ball-contact event after the corner, with three exclusions that each turned out to
+matter. A `Ball Receipt*` with an outcome is an *incomplete* receipt — the receiver never touched the ball —
+and 37 % of receipt first-contacts were of this kind. An `Aerial Lost` duel is logged for the *loser*; the winner's
+touch is the following clearance, and every one of the 504 duel first-contacts (14 % of deliveries) was of this
+kind. Fouls are not contacts. Together these corrections move the attacking side's first-contact rate from 58 %
+(naïve) to 34 % — a reminder that an event feed is a log of what the annotator chose to record, not a sequence of
+touches. 99 % of first contacts occur within 5.1 s of delivery; the median is 1.7 s.
+
+**Outcome window.** We record any attacking-team shot, its xG, and any goal (including own goals forced) within
+10 s in the same possession, and separately the uncapped same-possession values. The 10 s choice sits past the
+knee of the time-to-shot distribution (median 2.5 s, 75th percentile 4.7 s) without absorbing sustained possession:
+5 s captures 76 % of same-possession shots, 10 s 85 %, 15 s 90 %, 20 s 93 %. We also store the literal event-type
+chain in the window (e.g. `clearance>ball recovery>PASS>SHOT`).
+
+**Freeze-frame features.** For each frame: attackers and defenders in the box and in the six-yard box (keepers and
+the taker excluded), defenders on a post (within 3 units of the goal line and 2 of a post; this gives 1.0 per frame,
+almost always the near post), the keeper's position, and the fraction of the box inside the camera's visible-area
+polygon (median 0.92; frames below 0.8, 8 %, are excluded from clustering).
+
+**Verification.** Full-time scores reconstructed from the events agree with StatsBomb's match table for 477/477
+360 matches; there are no duplicate corner ids; every corner flagged as having a frame has frame rows; a fresh clone
+of the repository rebuilt Euro 2024 from the API to a byte-identical table. An independent code review found seven
+defects, all fixed and covered by tests, before the numbers in this paper were produced.
+
+### 3.1 What the corpus shows before any modelling
+
+**Table 2 — Delivery technique and outcome, whole corpus, deliveries with known technique** (`corners_all`)
+
+| Technique | n | Share | Shot ≤ 10 s | Goal | First contact won | xG / delivery |
+|---|---|---|---|---|---|---|
+| In-swinging | 15,740 | 50.5 % | 28.1 % | 3.4 % | 23.8 % | 0.031 |
+| Out-swinging | 11,001 | 35.3 % | 38.5 % | 3.3 % | 39.4 % | 0.033 |
+| Straight | 3,402 | 10.9 % | 37.5 % | 2.9 % | 42.4 % | 0.030 |
+| Driven | 995 | 3.2 % | 28.4 % | 2.8 % | 88.6 % | 0.026 |
+| Short → second ball | 3,989 | — | 21.4 % | 2.6 % | — | — |
+
+In-swingers are the majority delivery, produce the *fewest* shots and are won by the attack least often, yet
+convert at the same rate as out-swingers: when an in-swinger does produce a shot it is from closer. Short corners
+are the least productive by shot rate. Across the corpus the attacking side wins first contact 34 % of the time
+(men 33 %, women 37 %); 47 % of corners are taken with the score level, 29 % trailing, 23 % leading.
+
+## 4. Static setups (`src/p6a/setups.py`, `scripts/cluster_setups.py`; README Reference G)
+
+### 4.1 Features and method
+
+A setup is described by how many attackers stand in each cell of the 3 × 3 grid at the moment of delivery — a
+permutation-invariant representation, since player order in a frame is arbitrary — square-root transformed and
+clustered with k-means. Eligible frames: delivered corners with a frame and visible fraction ≥ 0.8 (2,012 in the
+360 set). Four feature sets were compared on Euro 2024 before scaling up (Table 3): including defenders, or
+standardising sparse cells, destroys structure; attackers alone in the nine in-box cells give silhouette 0.37 and
+split-half agreement up to 1.0.
+
+**Table 3 — Feature-set comparison, Euro 2024, 249 frames** (README Reference G)
+
+| Feature set | Dims | Silhouette (k = 3–5) | Split-half ARI |
+|---|---|---|---|
+| All 40 attacker + defender cells, standardised | 40 | 0.07–0.09 | 0.16–0.40 |
+| Attackers 20 cells + defenders by depth, sqrt | 24 | 0.13 | 0.32–0.44 |
+| **Attackers, 9 in-box cells, sqrt** | **9** | **0.36–0.38** | **0.73–1.00** |
+| Attackers 20 cells, sqrt + PCA(6) | 6 | 0.21–0.23 | 0.47–0.95 |
+
+**Choosing k.** Silhouette alone cannot separate k = 3, 4, 5 (0.363 / 0.375 / 0.379). We therefore choose, among k
+within 0.02 of the best silhouette whose smallest cluster holds at least 5 % of frames, the k with the highest
+*minimum* adjusted Rand index when each competition (≥ 50 frames) is held out in turn — the clusters found elsewhere
+must be the clusters found in the held-out competition. k = 3 fails on the women's competitions (ARI 0.39); k = 5
+loses stability (0.54); k = 4 holds everywhere (Table 4).
+
+**Table 4 — Hold-one-competition-out stability, k = 4** (`reports/clusters_all360_stability.csv`)
+
+| Held-out competition | Frames | ARI |
+|---|---|---|
+| UEFA Euro (2020 + 2024) | 479 | 0.78 |
+| FIFA World Cup 2022 | 261 | 0.73 |
+| Women's World Cup 2023 | 352 | 0.72 |
+| UEFA Women's Euro (2022 + 2025) | 301 | 0.94 |
+| Bundesliga 2023/24 | 221 | 0.78 |
+| La Liga 2020/21 | 164 | 0.89 |
+| Ligue 1 (2021/22 + 2022/23) | 219 | 0.87 |
+
+### 4.2 The four setups
+
+**Figure 1** (`reports/clusters_all360.png`) shows the mean occupancy per cell. The clusters are depth patterns
+along the central column of the box:
+
+**Table 5 — Cluster key, all 360 competitions** (`reports/clusters_all360_summary.csv`)
+
+| Cluster | n | Attackers at edge / box / six (central column) | Name | In-swing share | Shot ≤ 10 s | First contact won, OR vs cluster 0 |
+|---|---|---|---|---|---|---|
+| 0 | 778 | 1.6 / 2.5 / 1.5 | spread column | 53 % | 36 % | reference |
+| 1 | 467 | 1.8 / 3.2 / 0.0 | penalty-spot block, empty six | 37 % | 38 % | 1.16 [0.91, 1.48] |
+| 2 | 576 | 0.0 / 3.1 / 2.2 | penalty-spot group + six-yard line, no edge | 76 % | 29 % | **0.60 [0.47, 0.75]** |
+| 3 | 191 | 1.5 / 0.3 / 3.6 | six-yard overload | 73 % | 37 % | 0.98 [0.72, 1.33] |
+
+Delivery technique and setup travel together: the two setups that bring attackers onto the six-yard line are
+in-swinger setups (73–76 %); the penalty-spot block with an empty six is an out-swinger setup.
+
+### 4.3 A negative result: lateral position
+
+Attackers stand overwhelmingly within the width of the six-yard box (12,672 of 13,174 in-box attacker positions
+between y = 30 and 50), so the near/far columns of the grid are almost empty and the four clusters describe depth.
+We tested finer lateral bins — splitting the central band at the goal's centre line (3 × 4) and at the posts
+(3 × 5). Both destroy cross-competition stability (hold-out ARI 0.26–0.42 and 0.10–0.16). Where attackers stand
+*across* the box at the moment of delivery is not a reproducible team-level pattern in this data; how deep they
+stack is. We take this as a bound on what static frames support, not as a claim about football.
+
+### 4.4 Do setups differ in outcome? (`scripts/cluster_outcomes.py`)
+
+A logistic regression of each outcome on cluster and competition-season, with standard errors clustered by match,
+tests the cluster term by likelihood ratio (Table 6). Setup is associated with winning first contact and with
+producing a shot; it is not detectably associated with goals, of which the 360 subset contains only 70. Cluster 2 —
+the in-swinger setup that stacks the penalty spot and six-yard line with nobody at the edge — wins first contact
+40 % less often and produces 23 % fewer shots than the spread column. These are associations in observational
+data from teams that chose their own setups; they are not effects.
+
+**Table 6 — Competition-adjusted tests of the cluster term, 2,012 frames** (`reports/cluster_outcomes_all360.csv`)
+
+| Outcome | LR χ² (3 df) | p |
+|---|---|---|
+| First contact won | 35.3 | < 0.0001 |
+| Shot within 10 s | 11.1 | 0.011 |
+| Goal | 2.6 | 0.46 |
+
+## 5. Team signatures (`src/p6a/teams.py`, `scripts/team_signatures.py`; README Reference H)
+
+### 5.1 Shrinkage
+
+A team in one tournament takes a median of 15 corners (range 3–32 at Euro 2024). Raw proportions on such samples
+are noise. We estimate every team-level distribution as a posterior mean under a prior centred on the pool with
+strength α = 15 pseudo-corners: Dirichlet-multinomial for mixes (technique, zone, setup cluster), Beta-binomial for
+rates (shot, goal, first contact, possession retained), with 90 % credible intervals from the posterior. A team
+needs roughly 15 corners before its own data outweighs the pool.
+
+Because women's competitions produce more shots (41.6 % vs 32.5 %) and goals (4.1 % vs 2.8 %) per corner than
+men's in the 360 set, a single pool would flag every women's team as above average. Pools are therefore computed
+per sex, and each team is compared to its own.
+
+A **signature** is the shrunk team value minus the pool value, flagged only when it exceeds one posterior standard
+deviation *and* the category is informative (team count ≥ 3 or expected count ≥ 3), so a rare zone a team never
+hit does not flag on absence. All 32 teams with at least 30 deliveries show at least one flagged signature.
+
+### 5.2 Examples (**Figure 2**, `reports/signature_all360_<team>.png`)
+
+- **Sweden Women's** (93 deliveries): in-swinging +20 points, six-yard-central target +20, six-yard-overload setup
+  +26; shot rate 41 % [33, 49] against a women's pool of 42 %. A recognisable, consistent routine family — and no
+  better than average at producing shots from it.
+- **Bayer Leverkusen** (168): in-swinging +11, six-yard-central +7, fewer penalty-spot blocks (−11).
+- **England Women's** (103): straight deliveries +12, spread-column setup +15; shot rate 43 % [36, 51].
+- **Paris Saint-Germain** (186): penalty-spot block +13, in-swinging +7.
+- **Portugal** at Euro 2024 alone (32): no flagged signature on any axis — the shrinkage correctly declines to
+  describe a team that looks like the pool; pooled across Euro 2020 and 2024 (58) an out-swinging preference (+11)
+  emerges.
+
+## 6. The dossier skeleton (`scripts/dossier.py`; `reports/dossier_all360_<team>.html`)
+
+For each team a one-page HTML dossier (**Figure 3**) renders what P6-a can fill — delivery technique and zone mix
+against the pool, a pitch plot of delivery end points marking those that led to a shot, the setup-cluster mix with
+the cluster key, and outcome rates with intervals — and leaves three explicit placeholders: *top routines* (P6-b:
+run vocabularies from tracking pre-labels), *recommended defensive scheme* (P6-c: optimisation over the opponent's
+routine distribution, hedged by predictive quality), and *video* (P4: precedent retrieval). The placeholders are the
+honest boundary of this data.
+
+## 7. Limitations
+
+1. **Setups are not routines.** The 2–3 s between delivery and first contact, where routines live, are not in the
+   data. Everything here describes the starting picture.
+2. **Partial 360 coverage** (60 % of deliveries in 360 competitions; 7 % overall) and partial visibility (8 % of
+   frames excluded). Coverage may correlate with broadcast decisions we cannot see.
+3. **Small per-team samples.** Signatures are relative to a tournament or season pool; shrinkage is a modelling
+   choice (α = 15) and the figures should be read with their intervals.
+4. **Our conventions.** The 10 s window, the first-contact rule, the on-post radius and the ≥ 3-event
+   possession-retained rule are choices; each is justified in README Reference E with its sensitivity, and each is a
+   one-line change.
+5. **Missing fields.** Technique is absent for three 2018–19 competition-seasons and for all second balls after
+   short corners; StatsBomb does not flag corners as crosses or record aerial duels won on the pass.
+6. **Observational associations only.** Teams choose setups and deliveries; outcome differences by cluster or
+   technique are adjusted for competition but not for team quality or opponent.
+
+## 8. Future work: P6-b and P6-c
+
+With tracking pre-labels from P1-a, the next sub-project annotates the runs between delivery and first contact,
+builds a routine vocabulary over them (topic-model style, as in [41]), and attaches each corner in this corpus to a
+routine. P6-c then models outcome as a function of routine and defensive scheme and recommends schemes per
+opponent, with recommendations hedged by out-of-sample predictive quality. The corpus, cluster labels and team
+tables here are the inputs those sub-projects will consume; the dossier placeholders are where their outputs land.
+
+## Reproducibility and rights
+
+Code and data: `github.com/Coolbluea001/COMP4900-5118-project`. `make all` rebuilds every table and figure from a
+fresh StatsBomb pull; the processed tables are committed. Data © StatsBomb, used under their open-data licence with
+attribution, non-commercially.
+
+## References
+
+[1] Hudl / StatsBomb. *StatsBomb open data.* github.com/hudl/open-data (accessed 2026-11-07).
+[40] Wang, Z., Veličković, P., Hennes, D., et al. "TacticAI: an AI assistant for football tactics." *Nature
+Communications* 15, 1906 (2024). *[verify citation details]*
+[41] Shaw, L. and Gopaladesikan, S. "Routine Inspection: A Playbook for Corner Kicks." StatsBomb Conference 2020;
+also in *Machine Learning and Data Mining for Sports Analytics*, Springer (2021). *[verify]*
+[s1] statsbombpy (Python client for StatsBomb data); mplsoccer (pitch plotting); scikit-learn; statsmodels.
+
+*Figure list: Fig. 1 `reports/clusters_all360.png`; Fig. 2 `reports/signature_all360_Sweden_Women's.png` and
+`reports/signature_all360_England_Women's.png`; Fig. 3 screenshot of `reports/dossier_all360_Spain_Womens.html`;
+supplementary `reports/sanity_corners_all.png`, `reports/clusters_all360_candidates.csv`.*
