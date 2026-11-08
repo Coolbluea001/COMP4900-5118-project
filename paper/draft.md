@@ -1,6 +1,6 @@
 # Setups, not routines: what open event and 360 data can tell you about corner kicks
 
-**Draft v0.2 — 2026-11-08.** CARDS Project 6, sub-project P6-a. COMP 4900 / 5118, Carleton University.
+**Draft v0.3 — 2026-11-08.** CARDS Project 6, sub-project P6-a. COMP 4900 / 5118, Carleton University.
 Authors: Mohammed Akeef, Ryan Herzog, Antony Ren.
 Every number below is produced by the pipeline in the project repository; the section headings name the file that
 produces each table or figure.
@@ -14,7 +14,7 @@ we build a corpus of 38,799 corners (32,567 deliveries into the box; 6,232 playe
 target zone, first contact, and a ten-second outcome chain, and for 2,189 deliveries a snapshot of where every
 visible player stands at the moment of delivery. Clustering attacker positions yields four setup types that recur
 across men's and women's, club and international competitions (hold-one-competition-out adjusted Rand index
-0.72–0.94); the types differ in how deep attackers stack between the edge of the box and the six-yard line, not in
+0.72–0.93); the types differ in how deep attackers stack between the edge of the box and the six-yard line, not in
 lateral position, which does not cluster reproducibly. After adjusting for competition, setup type is associated
 with the probability of winning first contact (p < 0.0001) and of a shot within ten seconds (p = 0.011) but not
 detectably with goals. Per-team delivery, setup and outcome distributions, estimated with empirical-Bayes shrinkage,
@@ -56,7 +56,7 @@ competition-seasons available on 7 November 2026: 3,961 matches, of which 477 ac
 and single-club subsets of the Bundesliga 2023/24, La Liga 2020/21, Ligue 1 2021/22 and 2022/23, and MLS 2023).
 Two coverage facts matter for everything that follows. AFCON 2023 is catalogued as 360-available but contains no
 freeze frames. And 360 coverage is partial even within 360 competitions: 60 % of deliveries have a frame
-(57–91 % by competition), and 7 % of the whole corpus.
+(47–91 % by competition-season), and 7 % of the whole corpus.
 
 **Table 1 — Coverage by competition group** (`reports/sanity_corners_all360.txt`; full-corpus from `corners_all`)
 
@@ -65,15 +65,17 @@ freeze frames. And 360 coverage is partial even within 360 competitions: 60 % of
 | Men's international (Euro 20/24, WC 22, AFCON 23) | 218 | 1,666 | 46% | 32% | 2.6% |
 | Women's international (WWC 23, WEuro 22/25) | 126 | 1,109 | 71% | 42% | 4.1% |
 | Club subsets with 360 (Bundesliga, La Liga, Ligue 1, MLS) | 132 | 871 | 73% | 33% | 3.2% |
-| **All 360 competition-seasons** | **477** | **3,646** | **60 %** | **35 %** | **3.2 %** |
+| **All 360 competition-seasons** | **477**¹ | **3,646** | **60 %** | **35 %** | **3.2 %** |
 | **Whole open corpus** | **3,961** | **32,567** | **7 %** | **33 %** | **3.3 %** |
+
+¹ 476 of the 477 matches contain at least one delivery (one Ligue 1 2021/22 match has only short corners), so the group rows sum to 476.
 
 ### 2.2 What a corner looks like in the data
 
 A corner is a `Pass` event with `pass_type = Corner`, taken from (120, 0.1) or (120, 80) on StatsBomb's
 120 × 80 pitch (99.98 % of corners start within one unit of the arc). StatsBomb records the delivery technique
-(in-swinging, out-swinging, straight) on 96 % of deliveries; it is absent for World Cup 2018, NWSL 2018 and FA WSL
-2018/19, which we exclude from technique mixes. Freeze frames give each visible player's position, whether they are
+(in-swinging, out-swinging, straight) on 92.6 % of deliveries; a further 3 % are ground deliveries into the box, which we
+label `Driven`; the field is absent for World Cup 2018, NWSL 2018 and FA WSL 2018/19, which we exclude from technique mixes. Freeze frames give each visible player's position, whether they are
 a teammate of the taker, and the camera's visible-area polygon; a median frame shows 19 players.
 
 ## 3. The corner table (`src/p6a/corners.py`; README Reference A, E)
@@ -95,20 +97,21 @@ near (< 30) / central (30–50) / far (> 50) — plus outside-box. 80 % of deliv
 
 **First contact.** The next ball-contact event after the corner, with three exclusions that each turned out to
 matter. A `Ball Receipt*` with an outcome is an *incomplete* receipt — the receiver never touched the ball —
-and 37 % of receipt first-contacts were of this kind. An `Aerial Lost` duel is logged for the *loser*; the winner's
+and 35 % of receipt first-contacts were of this kind. An `Aerial Lost` duel is logged for the *loser*; the winner's
 touch is the following clearance, and every one of the 504 duel first-contacts (14 % of deliveries) was of this
 kind. Fouls are not contacts. Together these corrections move the attacking side's first-contact rate from 58 %
-(naïve) to 34 % — a reminder that an event feed is a log of what the annotator chose to record, not a sequence of
-touches. 99 % of first contacts occur within 5.1 s of delivery; the median is 1.7 s.
+(naïve) to 35 % on the 360 set and 34 % across the corpus — a reminder that an event feed is a log of what the
+annotator chose to record, not a sequence of touches. The median first contact comes 1.7 s after delivery and 96 %
+within 5 s; the long tail is stoppages.
 
 **Outcome window.** We record any attacking-team shot, its xG, and any goal (including own goals forced) within
 10 s in the same possession, and separately the uncapped same-possession values. The 10 s choice sits past the
-knee of the time-to-shot distribution (median 2.5 s, 75th percentile 4.7 s) without absorbing sustained possession:
+knee of the time-to-shot distribution on the 360 set (median 2.3 s, 75th percentile 4.8 s) without absorbing sustained possession:
 5 s captures 76 % of same-possession shots, 10 s 85 %, 15 s 90 %, 20 s 93 %. We also store the literal event-type
 chain in the window (e.g. `clearance>ball recovery>PASS>SHOT`).
 
 **Freeze-frame features.** For each frame: attackers and defenders in the box and in the six-yard box (keepers and
-the taker excluded), defenders on a post (within 3 units of the goal line and 2 of a post; this gives 1.0 per frame,
+the taker excluded), defenders on a post (within 3 units of the goal line and 2 of a post; median 1, mean 0.9 per frame,
 almost always the near post), the keeper's position, and the fraction of the box inside the camera's visible-area
 polygon (median 0.92; frames below 0.8, 8 %, are excluded from clustering).
 
@@ -142,16 +145,16 @@ A setup is described by how many attackers stand in each cell of the 3 × 3 grid
 permutation-invariant representation, since player order in a frame is arbitrary — square-root transformed and
 clustered with k-means. Eligible frames: delivered corners with a frame and visible fraction ≥ 0.8 (2,012 in the
 360 set). Four feature sets were compared on Euro 2024 before scaling up (Table 3): including defenders, or
-standardising sparse cells, destroys structure; attackers alone in the nine in-box cells give silhouette 0.37 and
-split-half agreement up to 1.0.
+standardising sparse cells, destroys structure; attackers alone in the nine in-box cells give silhouette 0.37–0.38 and
+split-half agreement 0.77–1.00 (0.90 / 0.93 at the chosen k = 4).
 
-**Table 3 — Feature-set comparison, Euro 2024, 249 frames** (README Reference G)
+**Table 3 — Feature-set comparison, Euro 2024, 251 frames; ranges over k = 3–5** (README Reference G)
 
 | Feature set | Dims | Silhouette (k = 3–5) | Split-half ARI |
 |---|---|---|---|
-| All 40 attacker + defender cells, standardised | 40 | 0.07–0.09 | 0.16–0.40 |
+| All 40 attacker + defender cells, standardised | 40 | 0.08–0.09 | 0.17–0.51 |
 | Attackers 20 cells + defenders by depth, sqrt | 24 | 0.13 | 0.32–0.44 |
-| **Attackers, 9 in-box cells, sqrt** | **9** | **0.36–0.38** | **0.73–1.00** |
+| **Attackers, 9 in-box cells, sqrt** | **9** | **0.37–0.38** | **0.77–1.00** |
 | Attackers 20 cells, sqrt + PCA(6) | 6 | 0.21–0.23 | 0.47–0.95 |
 
 **Choosing k.** Silhouette alone cannot separate k = 3, 4, 5 (0.363 / 0.375 / 0.379). We therefore choose, among k
@@ -164,10 +167,10 @@ loses stability (0.54); k = 4 holds everywhere (Table 4).
 
 | Held-out competition | Frames | ARI |
 |---|---|---|
-| UEFA Euro (2020 + 2024) | 479 | 0.78 |
+| UEFA Euro (2020 + 2024) | 479 | 0.77 |
 | FIFA World Cup 2022 | 261 | 0.73 |
 | Women's World Cup 2023 | 352 | 0.72 |
-| UEFA Women's Euro (2022 + 2025) | 301 | 0.94 |
+| UEFA Women's Euro (2022 + 2025) | 301 | 0.93 |
 | Bundesliga 2023/24 | 221 | 0.78 |
 | La Liga 2020/21 | 164 | 0.89 |
 | Ligue 1 (2021/22 + 2022/23) | 219 | 0.87 |
@@ -184,19 +187,19 @@ Figure 1 shows the mean occupancy per cell. The clusters are depth patterns alon
 | Cluster | n | Attackers at edge / box / six (central column) | Name | In-swing share | Shot ≤ 10 s | First contact won, OR vs cluster 0 |
 |---|---|---|---|---|---|---|
 | 0 | 778 | 1.6 / 2.5 / 1.5 | spread column | 53 % | 36 % | reference |
-| 1 | 467 | 1.8 / 3.2 / 0.0 | penalty-spot block, empty six | 37 % | 38 % | 1.16 [0.91, 1.48] |
+| 1 | 467 | 1.8 / 3.2 / 0.0 | penalty-spot block, empty six | 37 % | 38 % | **1.28 [1.01, 1.63]** |
 | 2 | 576 | 0.0 / 3.1 / 2.2 | penalty-spot group + six-yard line, no edge | 76 % | 29 % | **0.60 [0.47, 0.75]** |
-| 3 | 191 | 1.5 / 0.3 / 3.6 | six-yard overload | 73 % | 37 % | 0.98 [0.72, 1.33] |
+| 3 | 191 | 1.5 / 0.3 / 3.6 | six-yard overload | 73 % | 37 % | 0.82 [0.57, 1.18] |
 
 Delivery technique and setup travel together: the two setups that bring attackers onto the six-yard line are
 in-swinger setups (73–76 %); the penalty-spot block with an empty six is an out-swinger setup.
 
 ### 4.3 A negative result: lateral position
 
-Attackers stand overwhelmingly within the width of the six-yard box (12,672 of 13,174 in-box attacker positions
-between y = 30 and 50), so the near/far columns of the grid are almost empty and the four clusters describe depth.
+Attackers stand overwhelmingly within the width of the six-yard box (96 % of in-box attacker positions in
+delivered frames — 11,488 of 11,930, keepers excluded — lie between y = 30 and 50), so the near/far columns of the grid are almost empty and the four clusters describe depth.
 We tested finer lateral bins — splitting the central band at the goal's centre line (3 × 4) and at the posts
-(3 × 5). Both destroy cross-competition stability (hold-out ARI 0.26–0.42 and 0.10–0.16). Where attackers stand
+(3 × 5). Both destroy cross-competition stability (minimum hold-out ARI across k = 3–6: 0.26–0.42 for 3 × 4, 0.10–0.16 for 3 × 5, against 0.72 for the 3 × 3 grid at k = 4). Where attackers stand
 *across* the box at the moment of delivery is not a reproducible team-level pattern in this data; how deep they
 stack is. We take this as a bound on what static frames support, not as a claim about football.
 
@@ -204,9 +207,10 @@ stack is. We take this as a bound on what static frames support, not as a claim 
 
 A logistic regression of each outcome on cluster and competition-season, with standard errors clustered by match,
 tests the cluster term by likelihood ratio (Table 6). Setup is associated with winning first contact and with
-producing a shot; it is not detectably associated with goals, of which the 360 subset contains only 70. Cluster 2 —
+producing a shot; it is not detectably associated with goals, of which the 2,012 clustered frames contain only 63. Cluster 2 —
 the in-swinger setup that stacks the penalty spot and six-yard line with nobody at the edge — wins first contact
-40 % less often and produces 23 % fewer shots than the spread column. These are associations in observational
+40 % less often and produces 23 % fewer shots than the spread column; cluster 1, the out-swinger block at the penalty
+spot with an empty six-yard box, wins first contact 28 % more often (OR 1.28 [1.01, 1.63]). These are associations in observational
 data from teams that chose their own setups; they are not effects.
 
 **Table 6 — Competition-adjusted tests of the cluster term, 2,012 frames** (`reports/cluster_outcomes_all360.csv`)
@@ -225,9 +229,9 @@ A team in one tournament takes a median of 15 corners (range 3–32 at Euro 2024
 are noise. We estimate every team-level distribution as a posterior mean under a prior centred on the pool with
 strength α = 15 pseudo-corners: Dirichlet-multinomial for mixes (technique, zone, setup cluster), Beta-binomial for
 rates (shot, goal, first contact, possession retained), with 90 % credible intervals from the posterior. A team
-needs roughly 15 corners before its own data outweighs the pool. The choice of α is not decisive: at α = 5, 15 and 30,
-31 of the 32 teams with at least 30 deliveries keep the same leading technique signature, and the 90 % interval on a
-team's shot rate moves by at most one percentage point.
+needs roughly 15 corners before its own data outweighs the pool. The choice of α is not decisive for the conclusions: at α = 5, 15 and 30,
+31 of the 32 teams with at least 30 deliveries keep the same leading *flagged* technique signature; shrunk shot rates
+move by at most 2.4 points and interval endpoints by at most 3.8 (under 0.7 for the four teams with 100+ deliveries).
 
 Because women's competitions produce more shots (41.6 % vs 32.5 %) and goals (4.1 % vs 2.8 %) per corner than
 men's in the 360 set, a single pool would flag every women's team as above average. Pools are therefore computed

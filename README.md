@@ -32,7 +32,7 @@ Across 32,567 corner deliveries, 33 % lead to a shot within 10 s and 3.3 % to a 
 the first touch only 34 % of the time. Women's competitions convert at 1.3–1.5× the men's rate, so teams are
 compared within their own sex. Four attacking setups recur everywhere — they differ in *depth* (how attackers stack between the edge of the
 box, the penalty spot and the six-yard box), not in lateral position, which does not cluster reproducibly; the same
-four re-emerge when any one competition is held out (ARI 0.72–0.94). Setup type is associated with first-touch
+four re-emerge when any one competition is held out (ARI 0.72–0.93). Setup type is associated with first-touch
 and shot rates after adjusting for competition (p < 0.0001 and p = 0.011) but not detectably with goals — there
 are too few. Individual teams show real, stable signatures once sample size is handled: e.g. Sweden Women's
 in-swing far more than their peers and overload the six-yard box.
@@ -205,11 +205,11 @@ per-team deliveries median 15, min 3, max 32
 
 | Rule | Decision | Evidence |
 |---|---|---|
-| Outcome window | **10 s**, same possession. Uncapped `shot_in_possession` / `first_shot_dt` stored for re-binning. | Time to first same-possession shot: median 2.3 s, p75 4.7 s, then a long open-play tail. 5 s captures 76 % of those shots, 10 s 85 %, 15 s 90 %, 20 s 93 %. 10 s sits past the knee without absorbing sustained possession. |
-| First contact | Next `CONTACT_TYPES` event, **skipping incomplete `Ball Receipt*` and `Aerial Lost` duels**; fouls excluded; none when the corner goes out / offside. | 37 % of `Ball Receipt*` first contacts were incomplete (receiver never touched it); all 504 `Duel` first contacts (14 % of deliveries) were `Aerial Lost` by the attacker, each followed by a defending clearance with `aerial_won`. Together the fixes move first-contact-won from 58 % to **34 % (men) / 38 % (women)**. 99 % of first contacts occur within 5.1 s. |
+| Outcome window | **10 s**, same possession. Uncapped `shot_in_possession` / `first_shot_dt` stored for re-binning. | Time to first same-possession shot (all-360): median 2.3 s, p75 4.8 s, then a long open-play tail. 5 s captures 76 % of those shots, 10 s 85 %, 15 s 90 %, 20 s 93 %. 10 s sits past the knee without absorbing sustained possession. |
+| First contact | Next `CONTACT_TYPES` event, **skipping incomplete `Ball Receipt*` and `Aerial Lost` duels**; fouls excluded; none when the corner goes out / offside. | 35 % of `Ball Receipt*` first contacts were incomplete (receiver never touched it); all 504 `Duel` first contacts (14 % of deliveries) were `Aerial Lost` by the attacker, each followed by a defending clearance with `aerial_won`. Together the fixes move first-contact-won from 58 % to **35 % on the 360 set (34 % men / 38 % women)**. Median first contact 1.7 s; 96 % within 5 s. |
 | Short corner | Ground pass **ending outside the box**. Ground passes into the box = `Driven` deliveries. | 94 of 925 ground-pass corners ended inside the box (length up to 37); they are low deliveries, not short corners. |
 | Second ball | First same-team pass into the box within 15 s of a short corner. | Links 79 % of short corners (Euro 2024); median 4.4 s after the corner. StatsBomb records no technique on them (`Unknown`/`Driven`). |
-| On a post | x ≥ 117 and within **2.0** of y = 36 / 44. | Goal-line defenders cluster at y 34–38 (near post); radius 2.0 gives 1.0 on-post defender per frame; 1.5 → 0.8, 2.5 → 1.15. Far post (y = 44) is rarely manned. |
+| On a post | x ≥ 117 and within **2.0** of y = 36 / 44. | Goal-line defenders cluster at y 34–38 (near post); radius 2.0 gives a median of 1 (mean 0.9) on-post defender per delivered frame. Far post (y = 44) is rarely manned. |
 | Visible-area threshold | `visible_frac ≥ 0.8` for clustering. | 10th percentile 0.82; excludes 8 % of frames. |
 | Possession retained | ≥ 3 attacking-team events in the window. | Convention; kept. `poss_duration` is stored for an alternative definition. |
 | k (setups) | Among k within 0.02 silhouette of the best with smallest cluster ≥ 5 %, pick the highest **minimum** hold-one-competition-out ARI (hold-outs need ≥ 50 setups). | all-360: k=3 mean ARI 0.80 but min 0.39 (fails on women's competitions); k=4 mean 0.81, min 0.72; k=5 min 0.54. → k = 4. |
@@ -250,17 +250,17 @@ python scripts/cluster_setups.py corners_all360 5      # fixed k
 ```
 Eligibility: `has_360 & ~is_short & visible_frac >= 0.8`. Features: attacker counts in a 3×3 grid
 over the box (depth edge/box/six × width near/central/far), sqrt-transformed, k-means.
-Feature-set comparison on Euro 2024 (249 frames) that led to this choice:
+Feature-set comparison on Euro 2024 (251 frames; ranges over k = 3–5) that led to this choice:
 
 | feature set | dims | silhouette (k=3..5) | split-half ARI |
 |---|---|---|---|
-| all 40 att+def cells, standardised | 40 | 0.07–0.09 | 0.16–0.40, clusters of size 2–5 |
+| all 40 att+def cells, standardised | 40 | 0.08–0.09 | 0.17–0.51, clusters of size 2–5 |
 | att 20 cells + def by depth, sqrt | 24 | 0.13 | 0.32–0.44 |
-| **att 9 in-box cells, sqrt (default)** | 9 | **0.36–0.38** | **0.73–1.00** |
+| **att 9 in-box cells, sqrt (default)** | 9 | **0.37–0.38** | **0.77–1.00** |
 | att 20 cells, sqrt + PCA(6) | 6 | 0.21–0.23 | 0.47–0.95 |
 
 Defender cells add noise, not structure. `k`: among k within 0.02 silhouette of the best with smallest cluster ≥ 5 %,
-the highest *minimum* hold-one-competition-out ARI (single competition: best silhouette). Euro 2024 alone: k = 4, silhouette 0.38, split-half ARI 0.70 / 0.73. Outputs: `setup_clusters_<tag>.parquet`
+the highest *minimum* hold-one-competition-out ARI (single competition: best silhouette). Euro 2024 alone: k = 4, silhouette 0.37, split-half ARI 0.90 / 0.93. Outputs: `setup_clusters_<tag>.parquet`
 (`corner_id, cluster_id`), `reports/clusters_<tag>_{selection,summary,stability}.csv`, `reports/clusters_<tag>.png`.
 With more than one competition in the tag, stability is hold-one-competition-out instead of split-half.
 
@@ -277,12 +277,12 @@ than the spread-column cluster. Descriptive, not causal.
 | id | n | edge | box | six | name | inswing | shot | first contact won |
 |---|---|---|---|---|---|---|---|---|
 | 0 | 778 | 1.6 | 2.5 | 1.5 | spread column | 53 % | 36 % | ref |
-| 1 | 467 | 1.8 | 3.2 | 0.0 | penalty-spot block, empty six | 37 % | 38 % | OR 1.16 |
+| 1 | 467 | 1.8 | 3.2 | 0.0 | penalty-spot block, empty six | 37 % | 38 % | **OR 1.28 [1.01, 1.63]** |
 | 2 | 576 | 0.0 | 3.1 | 2.2 | penalty-spot group + six-yard line, nobody at the edge | 76 % | 29 % | **OR 0.60** |
-| 3 | 191 | 1.5 | 0.3 | 3.6 | six-yard overload | 73 % | 37 % | OR 0.98 |
+| 3 | 191 | 1.5 | 0.3 | 3.6 | six-yard overload | 73 % | 37 % | OR 0.82 [0.57, 1.18] |
 
-Lateral bins were tested and rejected: splitting the central band at y = 40 (3×4) or at the posts (3×5) drops
-hold-out ARI to 0.26–0.42 — where attackers stand *across* the box is not a stable team-level pattern in this data;
+Lateral bins were tested and rejected: splitting the central band at y = 40 (3×4) or at the posts (3×5) drops the
+minimum hold-out ARI (k = 3–6) to 0.26–0.42 and 0.10–0.16 respectively — where attackers stand *across* the box is not a stable team-level pattern in this data;
 how deep they stack is. The corner taker and both keepers are excluded from the histograms.
 
 ## Reference H — team signatures with shrinkage — `src/p6a/teams.py`, `scripts/team_signatures.py`
@@ -291,8 +291,8 @@ how deep they stack is. The corner taker and both keepers are excluded from the 
 python scripts/team_signatures.py corners_55_282 3    # table for all teams + figures for top-3 by n
 ```
 Per-team estimates are shrunk toward the pool of the team's sex with prior strength `ALPHA = 15` pseudo-corners
-(sensitivity: at α = 5 / 15 / 30, 31 of 32 teams with n ≥ 30 keep the same leading technique signature; shot-rate
-intervals move ≤ 1 point):
+(sensitivity: at α = 5 / 15 / 30, 31 of 32 teams with n ≥ 30 keep the same leading *flagged* technique signature; shrunk
+shot rates move ≤ 2.4 points, interval endpoints ≤ 3.8, under 0.7 for teams with n ≥ 100):
 Dirichlet-multinomial for mixes (technique, end zone, setup cluster), Beta-binomial for rates
 (shot within 10 s, goal, first contact won, possession retained), 90 % credible intervals from the posterior.
 A **signature** is `shrunk − pool`, flagged only when it exceeds one posterior sd *and* the category is
@@ -317,8 +317,8 @@ The club "seasons" in the open set are single-team subsets (Bundesliga 23/24 = 3
 | MLS 2023 | 6 | 45 | 47 % | 2.2 % |
 | international (7 tournaments) | 344 | 2,699 | 56 % | 3.0 % |
 
-Clustering on 2,012 eligible frames: **k = 4 (by minimum hold-out ARI), silhouette 0.38, hold-one-competition-out ARI 0.72–0.94**
-(Euro 0.78, Ligue 1 0.87, WC 0.73, La Liga 0.89, WWC 0.72, Bundesliga 0.78, WEuro 0.94). Same four setup types.
+Clustering on 2,012 eligible frames: **k = 4 (by minimum hold-out ARI), silhouette 0.38, hold-one-competition-out ARI 0.72–0.93**
+(Euro 0.77, Ligue 1 0.87, WC 0.73, La Liga 0.89, WWC 0.72, Bundesliga 0.78, WEuro 0.93). Same four setup types.
 Largest-n teams: PSG 186 deliveries (inswinging +7 %, cluster 1 +13 %), Bayer Leverkusen 168 (inswinging +11 %), Spain Women's 141 (outswinging +12 %).
 
 ## Reference J — full open corpus (`all` tag)

@@ -119,7 +119,7 @@ def choose_k(sel: pd.DataFrame, n: int, min_frac: float = 0.05, h: pd.DataFrame 
     best = ok.kmeans_silhouette.max()
     cand = ok[ok.kmeans_silhouette >= best - sil_tol].copy()
     if groups is None or h is None or groups.nunique() < 2 or len(cand) == 1:
-        cand["mean_ari"] = np.nan
+        cand["mean_ari"] = np.nan; cand["min_ari"] = np.nan
         return int(cand.sort_values("kmeans_silhouette", ascending=False).iloc[0].k), cand
     stabs = {int(k): holdout_stability(h, groups, int(k)) for k in cand.k}
     if any(len(v) == 0 for v in stabs.values()):   # no hold-out group large enough
