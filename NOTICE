@@ -5,3 +5,6 @@ are derived from StatsBomb open data (https://github.com/hudl/open-data), which
 StatsBomb provides free of charge for non-commercial, public use subject to
 attribution. Any use of those files must credit StatsBomb and must not be
 commercial. See the LICENSE.pdf in the hudl/open-data repository for the terms.
+
+Suggested attribution line for anything derived from this repository:
+"Data: StatsBomb open data (github.com/hudl/open-data), used under its non-commercial licence."
