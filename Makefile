@@ -1,5 +1,6 @@
 PY=python3
-.PHONY: euro2024 all360 all sanity cluster teams dossier test clean paper
+.PHONY: help euro2024 all360 all sanity cluster teams dossier test clean paper
+help:     ; @echo "targets: euro2024 all360 all sanity cluster teams dossier test paper clean   (TAG=55_282|all360|all)"
 euro2024: ; $(PY) scripts/build.py 55 282
 all360:   ; $(PY) scripts/build.py --all-360
 all:      ; $(PY) scripts/build.py --all
