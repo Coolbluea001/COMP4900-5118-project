@@ -1,0 +1,16 @@
+# reports/ — figures, tables and dossiers the scripts produce
+
+| Pattern | What it is | Script |
+|---|---|---|
+| `sanity_<tag>.txt` / `.png` | headline counts; technique mix, end points, zones, per-team counts | `sanity.py` |
+| `clusters_<tag>.png` | centroid heatmaps, one column per setup cluster | `cluster_setups.py` |
+| `clusters_<tag>_selection.csv` | silhouette / BIC / smallest-cluster size per k | `cluster_setups.py` |
+| `clusters_<tag>_candidates.csv` | the near-best k values with mean and minimum hold-out ARI | `cluster_setups.py` |
+| `clusters_<tag>_stability.csv` | hold-one-competition-out ARI per competition | `cluster_setups.py` |
+| `clusters_<tag>_summary.csv` | per-cluster n, box counts, shot/goal rates, in-swing share | `cluster_setups.py` |
+| `cluster_outcomes_<tag>.csv` | competition-adjusted LR tests and odds ratios | `cluster_outcomes.py` |
+| `signature_<tag>_<team>.png` | one team's technique / zone / cluster / outcome signature vs pool | `team_signatures.py` |
+| `dossier_<tag>_<team>.html` | one-page dossier per team (git-ignored; regenerate with `dossier.py`) | `dossier.py` |
+| `build_*.log`, `prefetch_*.log` | logs of long builds | — |
+
+Figures referenced by the paper are copied into `paper/figures/` so the PDF builds without this folder.
