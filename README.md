@@ -1,7 +1,7 @@
 # Corner-kick setups from open data (CARDS Project 6, sub-project P6-a)
 
 **COMP 4900 / 5118 group project, Carleton University, Fall 2026.** Project deadline Dec 7, paper Dec 18.
-Team: Akif (Coolbluea001), Ryan Herzog (rherz48), Antony Ren (tonyren-card).
+Team: Mohammed Akeef (Coolbluea001), Ryan Herzog (rherz48), Antony Ren (tonyren-card).
 
 ## What this project does, in plain words
 
