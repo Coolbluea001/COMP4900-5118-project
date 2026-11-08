@@ -50,6 +50,8 @@ python scripts/prefetch.py --all-360 --workers 8 && make all360     # all 12 com
 python scripts/prefetch.py --all --workers 8 && make all            # whole open corpus (~20 min fetch, ~15 min build)
 make cluster TAG=all360 && make teams TAG=all360 && make dossier TAG=all360
 python scripts/cluster_outcomes.py corners_all360
+python scripts/dossier.py corners_all360 --min-n 30     # dossier for every team with >= 30 deliveries
+make paper                                              # paper/draft.pdf
 ```
 The `data/processed/*.parquet` outputs are committed, so you can skip every build step and go straight to analysis.
 
@@ -70,6 +72,8 @@ The `data/processed/*.parquet` outputs are committed, so you can skip every buil
 | `scripts/dossier.py` | Renders a self-contained HTML dossier per team, with placeholders for P6-b/P6-c/P4. | C |
 | `tests/test_rules.py` | Unit tests for the rules + a regression test on one cached match. | all |
 | `paper/outline.md` | Section-by-section paper skeleton; every figure mapped to a report file. | C |
+| `paper/draft.md`, `paper/draft.pdf`, `paper/figures/` | The paper (draft v0.2, 8 pages). `make paper` rebuilds the PDF (needs pandoc + wkhtmltopdf). | all |
+| `LICENSE`, `NOTICE` | Code is MIT; data and figures are StatsBomb-derived, attribution + non-commercial. | — |
 | `data/processed/corners_<tag>.parquet` | **The deliverable table.** One row per corner. Tags: `55_282` (Euro 2024), `all360` (12 comp-seasons with 360), `all` (whole corpus). | read by B, C |
 | `data/processed/corner_players_<tag>.parquet` | One row per player in a freeze frame (keepers included, flagged). | read by B |
 | `data/processed/setup_clusters_<tag>.parquet` | `corner_id → cluster_id`. | read by C |
@@ -286,7 +290,9 @@ how deep they stack is. The corner taker and both keepers are excluded from the 
 ```bash
 python scripts/team_signatures.py corners_55_282 3    # table for all teams + figures for top-3 by n
 ```
-Per-team estimates are shrunk toward the pool with prior strength `ALPHA = 15` pseudo-corners:
+Per-team estimates are shrunk toward the pool of the team's sex with prior strength `ALPHA = 15` pseudo-corners
+(sensitivity: at α = 5 / 15 / 30, 31 of 32 teams with n ≥ 30 keep the same leading technique signature; shot-rate
+intervals move ≤ 1 point):
 Dirichlet-multinomial for mixes (technique, end zone, setup cluster), Beta-binomial for rates
 (shot within 10 s, goal, first contact won, possession retained), 90 % credible intervals from the posterior.
 A **signature** is `shrunk − pool`, flagged only when it exceeds one posterior sd *and* the category is

@@ -1,7 +1,8 @@
 """Dossier skeleton (P6-a exit criterion): one self-contained HTML page per team.
 
 usage: python scripts/dossier.py <tag> "<team>" ["<team>" ...]
-       python scripts/dossier.py corners_tournaments7 --top 3
+       python scripts/dossier.py corners_all360 --top 3
+       python scripts/dossier.py corners_all360 --min-n 30
 
 Sections that P6-a can fill are filled from data; sections owned by later
 sub-projects are rendered as explicit placeholders so the lab sees where the
@@ -29,6 +30,8 @@ pool = teams.pooled_by_sex(c)
 tbl = pd.read_parquet(load.PROCESSED / f"team_table_{tag}.parquet")
 if args[1] == "--top":
     team_list = tbl.team.head(int(args[2])).tolist()
+elif args[1] == "--min-n":
+    team_list = tbl[tbl.n >= int(args[2])].team.tolist()
 else:
     team_list = args[1:]
 
@@ -43,14 +46,15 @@ def fig_to_b64(fig) -> str:
 
 def pitch_scatter(t: pd.DataFrame) -> str:
     pitch = VerticalPitch(pitch_type="statsbomb", half=True, line_color="grey")
-    fig, ax = plt.subplots(figsize=(4.2, 3.6)); pitch.draw(ax=ax)
+    fig, ax = plt.subplots(figsize=(4.6, 4.4)); pitch.draw(ax=ax)
     for tech, col in [("Inswinging", "#dd8452"), ("Outswinging", "#4c72b0"), ("Straight", "#55a868")]:
         s = t[t.technique == tech]
         if len(s):
             pitch.scatter(s.end_x, s.end_y_norm, ax=ax, s=28, alpha=.7, color=col, label=f"{tech} ({len(s)})")
     sh = t[t.shot_in_window]
     pitch.scatter(sh.end_x, sh.end_y_norm, ax=ax, s=70, facecolors="none", edgecolors="k", lw=.8, label="led to shot")
-    ax.set_ylim(92, 121); ax.legend(fontsize=7, loc="lower right"); ax.set_title("Delivery end points (taker at left)", fontsize=9)
+    ax.set_ylim(96, 121); ax.legend(fontsize=7, loc="upper center", bbox_to_anchor=(0.5, -0.02), ncol=2, frameon=False)
+    ax.set_title("Delivery end points (taker at left, near post = left)", fontsize=9)
     return fig_to_b64(fig)
 
 
@@ -103,7 +107,7 @@ for team in team_list:
 
 <h2>2. Static setup at delivery (360 subset)</h2>
 {clmix}{cl_note}
-<p class='note'>Setups, not routines: the 3–6 s of runs between delivery and first contact are not in the open data.</p>
+<p class='note'>Setups, not routines: the runs between delivery and first contact (median 1.7 s) are not in the open data.</p>
 
 <h2>3. Outcomes</h2>
 {rates_table(p)}

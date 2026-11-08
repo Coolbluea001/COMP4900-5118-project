@@ -1,0 +1,7 @@
+This repository's CODE is MIT-licensed (see LICENSE).
+
+The DATA under data/processed/ and the figures under reports/ and paper/figures/
+are derived from StatsBomb open data (https://github.com/hudl/open-data), which
+StatsBomb provides free of charge for non-commercial, public use subject to
+attribution. Any use of those files must credit StatsBomb and must not be
+commercial. See the LICENSE.pdf in the hudl/open-data repository for the terms.

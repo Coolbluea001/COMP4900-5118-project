@@ -1,0 +1,5 @@
+body{font-family:Georgia,"Times New Roman",serif;font-size:11pt;line-height:1.35;max-width:860px;margin:0 auto;padding:24px;color:#111}
+h1{font-size:20pt;line-height:1.2;margin-bottom:4px}h2{font-size:14pt;margin-top:22px;border-bottom:1px solid #ccc}h3{font-size:12pt}
+table{border-collapse:collapse;font-size:9.5pt;margin:10px 0;width:100%}th,td{border:1px solid #bbb;padding:3px 6px;text-align:left}th{background:#f2f2f2}
+img{max-width:100%;display:block;margin:10px auto}p>img+em,figcaption{font-size:9.5pt;color:#444}
+code{font-family:Menlo,Consolas,monospace;font-size:9.5pt;background:#f6f6f6;padding:0 2px}
