@@ -1,3 +1,4 @@
+# Python 3.11+; pandoc and wkhtmltopdf are needed only for `make paper`
 statsbombpy>=1.14
 pandas>=2.2
 pyarrow>=15
