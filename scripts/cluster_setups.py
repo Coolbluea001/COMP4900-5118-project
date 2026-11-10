@@ -43,7 +43,7 @@ else:
 print(f"-> k = {k} ({'given' if k_arg else 'highest minimum hold-out ARI among near-best silhouettes'})  features={setups.DEFAULT_FEATURES}")
 
 scaler, model = setups.fit(H, k)
-labels = setups.predict(scaler, model, H)
+labels = setups.relabel_by_size(setups.predict(scaler, model, H))   # cluster 0 = largest
 out = pd.DataFrame({"corner_id": H.index, "cluster_id": labels})
 out.to_parquet(load.PROCESSED / f"setup_clusters_{tag}.parquet", index=False)
 
@@ -60,14 +60,16 @@ summ.to_csv(load.REPORTS / f"clusters_{tag}_summary.csv")
 if elig.competition_id.nunique() > 1:
     stab = setups.holdout_stability(H, elig.set_index("corner_id").loc[H.index, "competition"], k)
     stab.to_csv(load.REPORTS / f"clusters_{tag}_stability.csv", index=False)
-    print("hold-out stability (ARI):"); print(stab.round(3).to_string(index=False))
+    print(f"hold-out stability (ARI, median over {len(setups.STABILITY_SEEDS)} k-means seeds; min-max):")
+    print(stab.round(3).to_string(index=False))
 else:
     # single competition: split by match halves and compare
     rng = np.random.default_rng(0)
     mids = elig.match_id.unique(); rng.shuffle(mids)
     grp = elig.set_index("corner_id").loc[H.index, "match_id"].isin(mids[: len(mids) // 2]).map({True: "A", False: "B"})
     stab = setups.holdout_stability(H, grp, k)
-    print("split-half stability (ARI):"); print(stab.round(3).to_string(index=False))
+    print(f"split-half stability (ARI, median over {len(setups.STABILITY_SEEDS)} k-means seeds; min-max):")
+    print(stab.round(3).to_string(index=False))
     stab.to_csv(load.REPORTS / f"clusters_{tag}_stability.csv", index=False)
 
 # centroid heatmaps

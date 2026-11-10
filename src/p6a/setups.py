@@ -121,7 +121,7 @@ def choose_k(sel: pd.DataFrame, n: int, min_frac: float = 0.05, h: pd.DataFrame 
     if groups is None or h is None or groups.nunique() < 2 or len(cand) == 1:
         cand["mean_ari"] = np.nan; cand["min_ari"] = np.nan
         return int(cand.sort_values("kmeans_silhouette", ascending=False).iloc[0].k), cand
-    stabs = {int(k): holdout_stability(h, groups, int(k)) for k in cand.k}
+    stabs = {int(k): holdout_stability(h, groups, int(k)) for k in cand.k}   # medians over seeds
     if any(len(v) == 0 for v in stabs.values()):   # no hold-out group large enough
         cand["mean_ari"] = np.nan; cand["min_ari"] = np.nan
         return int(cand.sort_values("kmeans_silhouette", ascending=False).iloc[0].k), cand
@@ -131,21 +131,37 @@ def choose_k(sel: pd.DataFrame, n: int, min_frac: float = 0.05, h: pd.DataFrame 
     return int(cand.sort_values(["min_ari", "kmeans_silhouette"], ascending=False).iloc[0].k), cand
 
 
-def holdout_stability(h: pd.DataFrame, groups: pd.Series, k: int, seed: int = 0,
+STABILITY_SEEDS = tuple(range(10))   # k-means restarts behind every hold-out ARI
+
+
+def holdout_stability(h: pd.DataFrame, groups: pd.Series, k: int, seeds=STABILITY_SEEDS,
                       features: str = DEFAULT_FEATURES) -> pd.DataFrame:
-    """For each group g: fit on all other groups, predict g; fit on g alone,
-    predict g; report adjusted Rand index between the two labelings.
-    ARI ≈ 1 means the clusters found elsewhere are the clusters found in g."""
+    """For each group g: fit on all other groups, predict g; fit on g alone, predict g; the
+    adjusted Rand index between the two labelings says whether the clusters found elsewhere
+    are the clusters found in g (1 = identical). A single k-means seed is noisy for the
+    smaller competitions (one competition ranged 0.54-1.00 across seeds), so each ARI is the
+    median over `seeds`, with the min and max kept."""
     rows = []
     for g in groups.unique():
-        test = groups == g
+        test = (groups == g).to_numpy()
         if test.sum() < max(5 * k, MIN_HOLDOUT_N) or (~test).sum() < 5 * k:
             continue
-        s_tr, m_tr = fit(h[~test], k, seed=seed, features=features)
-        s_te, m_te = fit(h[test], k, seed=seed, features=features)
-        a = predict(s_tr, m_tr, h[test]); b = predict(s_te, m_te, h[test])
-        rows.append(dict(holdout=g, n=int(test.sum()), ari=adjusted_rand_score(a, b)))
+        aris = []
+        for seed in seeds:
+            s_tr, m_tr = fit(h[~test], k, seed=seed, features=features)
+            s_te, m_te = fit(h[test], k, seed=seed, features=features)
+            aris.append(adjusted_rand_score(predict(s_tr, m_tr, h[test]), predict(s_te, m_te, h[test])))
+        rows.append(dict(holdout=g, n=int(test.sum()), ari=float(np.median(aris)),
+                         ari_min=float(np.min(aris)), ari_max=float(np.max(aris))))
     return pd.DataFrame(rows)
+
+
+def relabel_by_size(labels: np.ndarray) -> np.ndarray:
+    """Number clusters by size, largest first (ties by original id), so ids are reproducible."""
+    sizes = pd.Series(labels).value_counts()
+    order = sorted(sizes.index, key=lambda l: (-sizes[l], l))
+    remap = {old: new for new, old in enumerate(order)}
+    return np.array([remap[l] for l in labels])
 
 
 def centroid_grids(h: pd.DataFrame, labels: np.ndarray) -> dict[int, dict[str, np.ndarray]]:
