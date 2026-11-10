@@ -1,5 +1,8 @@
 # Paper skeleton — P6-a descriptive paper (due Dec 18, 2026)
 
+> **Superseded.** This is the original plan from Nov 7–8. The paper itself is `draft.md`; numbers and file names
+> below come from the earlier seven-tournament build, which has since been replaced by the `all360` and `all` tables.
+
 Working title: **Corner setups, not routines: what open event + 360 data can and cannot tell you about set pieces**
 Target length: 6–8 pages. Venue style: Sloan / StatsBomb Conference (practitioner) — figures first, prose second.
 
