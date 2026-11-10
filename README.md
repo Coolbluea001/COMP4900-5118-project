@@ -88,7 +88,7 @@ The `data/processed/*.parquet` outputs are committed, so you can skip every buil
 | `scripts/team_holdout.py` | Later-match holdout: does a profile from a team's earlier matches predict its later corners better than the pool? Committed before its first run. | C |
 | `scripts/dossier.py` | Renders a self-contained HTML dossier per team, with placeholders for P6-b/P6-c/P4. | C |
 | `tests/test_rules.py` | Unit tests for the rules + a regression test on one cached match. | all |
-| `proposal/` | The revised two-page proposal (`proposal.md` → `proposal.pdf`). | all |
+| `proposal/` | The revised two-page proposal in ACM format (`p6a-proposal-revised.tex` → `.pdf`); `make proposal` rebuilds it. | all |
 | `paper/draft.md`, `paper/draft.pdf`, `paper/figures/` | The paper (draft v0.5). `make paper` rebuilds the PDF (needs pandoc + wkhtmltopdf). | all |
 | `paper/outline.md` | The original paper plan (superseded by `draft.md`; its numbers come from an earlier build). | — |
 | `LICENSE`, `NOTICE` | Code is MIT; data and figures are StatsBomb-derived, attribution + non-commercial. | — |

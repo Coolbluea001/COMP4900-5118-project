@@ -1,0 +1,225 @@
+%% Revised project proposal for P6-a (COMP 4900/5118), November 2026.
+%% Based on the group's original proposal (sigconf.tex, ACM acmart template v2.19).
+%% The ACM template asks that modified copies use a new file name, hence this one.
+\documentclass[sigconf, nonacm]{acmart}
+
+\AtBeginDocument{%
+  \providecommand\BibTeX{{%
+    Bib\TeX}}}
+
+\setcopyright{none}
+\copyrightyear{2026}
+\acmYear{2026}
+
+\usepackage{booktabs}
+\usepackage{array}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+% Without the Libertine fonts (they ship with Overleaf and full TeX Live) acmart falls back to
+% Computer Modern; Latin Modern keeps that fallback scalable.
+\IfFileExists{libertine.sty}{}{\usepackage{lmodern}}
+
+\begin{document}
+
+\title{Project Proposal for P6-a: Set-piece mining on open data}
+\subtitle{Revised proposal, November 10, 2026}
+
+\author{Ryan Herzog}
+\affiliation{%
+  \institution{Carleton University}
+  \city{Ottawa}
+  \country{Canada}}
+\email{ryanherzog@cmail.carleton.ca}
+
+\author{Antony Ren}
+\affiliation{%
+  \institution{Carleton University}
+  \city{Ottawa}
+  \country{Canada}}
+\email{antonyren@cmail.carleton.ca}
+
+\author{Mohammed Akeef}
+\affiliation{%
+  \institution{Carleton University}
+  \city{Ottawa}
+  \country{Canada}}
+\email{MohammedAkeef@cmail.carleton.ca}
+
+\renewcommand{\shortauthors}{Herzog, Ren and Akeef}
+
+\begin{abstract}
+This revision of our COMP4900/\allowbreak COMP5118 group proposal answers the instructor's eight questions with explicit
+rules. A small prototype checked each rule on StatsBomb's open data~\cite{StatsBomb}, so every count below is
+measured rather than estimated. The definitions stay open until they are approved, and the questions have
+already changed three of them (Sections~\ref{sec:corner}, \ref{sec:chain} and~\ref{sec:reliability}).
+\end{abstract}
+
+\keywords{Sports analytics, set-piece mining, open data, extraction, transformation, loading}
+
+\maketitle
+
+\begin{table*}[t]
+  \caption{Exit criteria}
+  \label{tab:exit}
+  \small
+  \begin{tabular}{@{}lL{2.2cm}L{9.1cm}L{4.3cm}@{}}
+    \toprule
+    \# & Criterion & Threshold & Now \\
+    \midrule
+    1 & Corpus complete & every match of the 80 competition-seasons processed; final scores rebuilt from
+      events equal the official score & 3,961 of 3,961 \\
+    2 & Labels correct & manual audit (Section~\ref{sec:validation}): at least 95\% correct on every field &
+      sample drawn; audit by Nov~20 \\
+    3 & Setups stable & hold-one-competition-out ARI of at least 0.70 for every competition with 50+ frames
+      (median over 10 k-means seeds) & 0.72--0.89 at $k=4$ \\
+    4 & Profiles honest & a profile dimension is shown as predictive only if it passes the later-match holdout
+      (Section~\ref{sec:reliability}) & setups pass; technique, zone, shot rate fail \\
+    5 & Dossiers & one for every team with 30+ deliveries in the 360 subset & 32 of 32 \\
+    6 & Reproducible & a clean clone on another machine rebuilds Euro 2024 with an unchanged sanity report and
+      passing tests & counts and tests match on a second machine; report check due \\
+    7 & Paper & descriptive paper of at least 7 pages submitted & due Dec~18 \\
+    \bottomrule
+  \end{tabular}
+\end{table*}
+
+\section{Introduction}
+We will build an open corpus of every corner kick in StatsBomb's open data~\cite{StatsBomb}, cluster the
+attacking setups visible in its 360 freeze frames, and profile each team's corners with estimates that respect
+small samples. P6-a is descriptive: it builds the corpus, setup types and team profiles that the later
+sub-projects (P6-b, P6-c) will use, and it makes no causal claims.
+
+\section{Proposed Approach and Deliverable Steps}
+We follow the Stage~1 steps of the sports analytics document; the rules for the first two steps follow.
+
+\subsection{What counts as a corner}\label{sec:corner}
+Any event that restarts play from the corner arc: a Pass with \texttt{pass\_type} Corner (38,799) or a direct
+attempt, a Shot with \texttt{shot\_type} Corner (33, of which 18 were goals). Our prototype read passes only,
+so this question recovered those 33. Each corner is one row keyed by its StatsBomb event id: 38,832 corners in
+3,961 matches, 99.4\% of them logged within one unit of a corner arc.
+
+\subsection{Where the outcome chain ends}\label{sec:chain}
+At the first of three events: the defending team wins the ball in play (the possession id changes), the ball
+goes dead (out of play, foul, offside, goal or end of period), or 10\,s pass after the kick. StatsBomb opens a
+new possession at every restart (all 422,060 in the corpus), so the possession rule already stops a chain at a
+stoppage, and events logged while the ball is dead (bookings, substitutions) do not extend a chain. The cap matches the programme's roughly 10\,s set-piece segment and
+covers 85\% of same-possession shots in the 360 set (median 2.3\,s after the kick). Of 32,600 deliveries,
+chains end at a stoppage (43.2\%), the cap (34.5\%), a possession change (18.3\%), the corner going straight
+out (2.9\%) or the end of a period (1.0\%).
+
+Each chain records first contact (the first touch by either team before the ball goes dead), any shot and its
+xG, a goal (own goals included), possession kept (at least 3 attacking events of play) and the restart that
+followed. Bounding first contact by the stoppage changed 852 corners where play stopped before anyone touched
+the ball, almost all for a foul. The 118 penalties won from corners are flagged, not counted as corner goals.
+
+\subsection{Delivery classes}
+Every corner falls in exactly one class (Table~\ref{tab:classes}). High or low corners that land outside the
+box (1,289) stay deliveries: their median length is 66 units and only 10 are completed passes shorter than
+25 units, so calling them short would change almost nothing.
+
+\begin{table}[t]
+  \caption{Delivery classes, full corpus}
+  \label{tab:classes}
+  \small
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{@{}L{1.45cm}L{5.4cm}>{\raggedleft\arraybackslash}p{1.0cm}@{}}
+    \toprule
+    Class & Rule & Corners \\
+    \midrule
+    In-swing, out-swing, straight & StatsBomb \texttt{pass\_technique} on a high or low pass & 15,740\newline
+      11,001\newline 3,402 \\
+    Driven & ground pass ending inside the penalty area (no technique is recorded) & 995 \\
+    Direct & shot straight from the corner & 33 \\
+    Short & ground pass ending outside the area (median 11 units); the team's first pass into the box in the
+      same possession within 15\,s is linked as the second ball (64\%) & 6,232 \\
+    Unknown & high or low pass with no technique; FA WSL 2018/19, World Cup 2018 and NWSL 2018 lack the
+      field (1,349) & 1,429 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Scope}
+We focus on P6-a as described in the sports analytics document. Table~\ref{tab:data} lists the competitions we
+use and the corners per team they give us. AFCON 2023 is listed as a 360 competition but has no frames. Each
+club season in the 360 subset follows one club (Barcelona 2020/21, PSG 2021--23, Leverkusen 2023/24, Inter Miami
+2023), so that club is deep (up to 186 deliveries) and its opponents appear one to four times. In the 360
+subset, women's deliveries lead to a shot within 10\,s more often than men's (41.6\% against 32.6\%), so each
+team is compared with the pool of its own sex.
+
+\begin{table}[t]
+  \caption{Data sets and deliveries per team (C-S: competition-seasons)}
+  \label{tab:data}
+  \small
+  \setlength{\tabcolsep}{2.5pt}
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+    Data set & C-S & Matches & Corners & Teams & Median (IQR) & 30+ \\
+    \midrule
+    Full corpus\textsuperscript{a} & 80 & 3,961 & 38,832 & 353 & 58 (12--144) & 206 \\
+    360 subset\textsuperscript{b} & 12 & 477 & 4,484 & 172 & 11 (6--24) & 32 \\
+    Euro 2024\textsuperscript{c} & 1 & 51 & 512 & 24 & 15 (11--24) & 2 \\
+    \bottomrule
+  \end{tabular}\\[2pt]
+  \footnotesize\raggedright Used for: \textsuperscript{a}delivery and outcome statistics;
+  \textsuperscript{b}setups, team profiles and dossiers; \textsuperscript{c}pilot and regression test.
+\end{table}
+
+
+\section{Exit Criteria}
+We have met our goals when every criterion in Table~\ref{tab:exit} holds.
+
+\section{Team-Profile Reliability}\label{sec:reliability}
+\textbf{Sample size.} Every profile prints its $n$, and dossiers exist only for teams with 30+ deliveries (32
+teams; the median team in the 360 subset has 11).
+
+\textbf{Intervals.} Estimates shrink toward the pool of the team's sex with a prior worth 15 corners. Rates
+carry 90\% credible intervals and mixes a posterior sd; a difference from the pool is flagged only beyond one sd.
+
+\textbf{Later-match holdout.} We split each team's matches by date, fit the profile on the earlier half and score
+the later corners against the pool (mean log-likelihood gain per corner; a dimension passes if its 90\%
+bootstrap interval over teams lies above zero), a test committed before its first run.
+The setup mix passes (+0.043 nats [0.009, 0.080]; 16 of the 24 teams with enough frames improve). Delivery
+technique does not (+0.004 [$-$0.021, 0.029] over 32 teams). Target zone does worse than the pool ($-$0.052
+[$-$0.088, $-$0.015]), and so does the shot rate, slightly (Brier gain $-$0.004 [$-$0.009, $-$0.0001]).
+Profiles without pooling do worse than the shrunk ones on all three mixes, so shrinkage helps, but only setups
+carry forward. The dossier will therefore present technique and zone as a record of past corners, not as a
+forecast.
+
+\section{Validation}\label{sec:validation}
+\textbf{Manual audit of sampled sequences.} We drew 100 corners with a fixed seed: 85 at random, to estimate the
+error rate, and 15 edge cases (driven, unknown, direct). Each row of the audit sheet shows a corner's labels next
+to its raw event sequence. Two of us mark five fields (class, zone, first contact, chain end, outcome)
+independently, then reconcile. We report accuracy on the random 85 with a Wilson 90\% interval and agreement as
+Cohen's $\kappa$. A field passes at 95\% or better; a failing field means a rule fix and a fresh sample.
+
+\textbf{Automated checks.} The build stops on a duplicate corner id or a 360 frame without its player rows. A
+check script rebuilds every final score from the events (3,961 of 3,961 agree) and confirms that corners start
+at an arc; unit and regression tests run with \texttt{make test}. The score check has already paid off: it
+caught event files that name some women's sides exactly like the men's club (Manchester United W appears as
+``Manchester United''), so teams are now keyed by team id.
+
+\section{Project Milestones and Timeline}
+Table~\ref{tab:timeline} gives our revised schedule.
+
+\begin{table}[h]
+  \caption{Revised project milestones and work breakdown}
+  \label{tab:timeline}
+  \small
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{@{}llL{3.8cm}@{}}
+    \toprule
+    \textbf{Phase} & \textbf{Target Dates} & \textbf{Core Deliverables} \\
+    \midrule
+    \textbf{1:} Initialization & Oct~26 -- Nov~5 & Planning, data ingestion (done) \\
+    \textbf{2:} Extraction & Nov~6 -- Nov~13 & Corner table; rules frozen on approval \\
+    \textbf{3:} Clustering & Nov~13 -- Nov~21 & Final setups; manual audit by Nov~20 \\
+    \textbf{4:} Dossier & Nov~22 -- Nov~30 & Profiles, dossiers; paper draft Nov~27 \\
+    \textbf{5:} Finishing & Dec~1 -- Dec~7 & Testing; deliverables due Dec~7 \\
+    \textbf{6:} Paper & Dec~8 -- Dec~18 & Paper (7+ pages) due Dec~18 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{sports-references}
+
+\end{document}
+\endinput

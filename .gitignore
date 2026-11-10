@@ -8,3 +8,8 @@ paper/draft.html
 .venv/
 *.egg-info/
 proposal/proposal.html
+proposal/*.aux
+proposal/*.bbl
+proposal/*.blg
+proposal/*.log
+proposal/*.out
