@@ -7,3 +7,4 @@ reports/*.html
 paper/draft.html
 .venv/
 *.egg-info/
+proposal/proposal.html
