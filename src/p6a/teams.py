@@ -1,7 +1,7 @@
 """Layer 4 (Owner C): per-team delivery / setup / outcome distributions with shrinkage.
 
-Per-team n is small (median 15 deliveries in one tournament), so every
-team-level estimate is shrunk toward the pooled distribution:
+Per-team n is small (median 15 deliveries at Euro 2024, 11 in the 360 subset), so
+every team-level estimate is shrunk toward the pooled distribution:
 
   categorical mix (technique, end_zone, cluster):  Dirichlet-multinomial
       p_team = (counts + alpha * p_pool) / (n + alpha)
@@ -15,10 +15,14 @@ from the posterior Beta / Dirichlet directly.
 A team "signature" is p_team - p_pool per category (positive = does this more
 than the pool), reported only where |signature| exceeds its posterior sd.
 
-Pools are computed SEPARATELY for men's and women's competitions (women's
-tournaments convert corners at ~2x the men's rate; pooling them would flag
-every women's team as "above pool" on outcomes). A team is always compared
-to the pool of its own sex.
+Pools are computed SEPARATELY for men's and women's competitions (in the 360
+subset women's deliveries lead to a shot 41.6 % of the time against 32.6 % for
+men, and a goal 4.2 % against 2.8 %; one pool would flag most women's teams as
+"above pool" on outcomes). A team is always compared to the pool of its own sex.
+
+Later-match holdout (scripts/team_holdout.py): the shrunk setup mix predicts a
+team's later corners better than the pool; technique, end zone and the shot rate
+do not, so those describe past corners rather than forecast future ones.
 """
 from __future__ import annotations
 

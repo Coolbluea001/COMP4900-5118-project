@@ -373,5 +373,5 @@ building 80 competition-season(s)
   Women's World Cup 2019: 30/52 matches
   Women's World Cup 2019: 40/52 matches
   Women's World Cup 2019: 50/52 matches
-corners: 38799 rows -> corners_all.parquet
-players: 45721 rows -> corner_players_all.parquet
+corners: 38832 rows -> corners_all.parquet
+players: 45813 rows -> corner_players_all.parquet

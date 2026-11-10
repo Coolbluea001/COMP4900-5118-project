@@ -1,0 +1,8 @@
+building 1 competition-season(s)
+  UEFA Euro 2024: 10/51 matches
+  UEFA Euro 2024: 20/51 matches
+  UEFA Euro 2024: 30/51 matches
+  UEFA Euro 2024: 40/51 matches
+  UEFA Euro 2024: 50/51 matches
+corners: 512 rows -> corners_55_282.parquet
+players: 5649 rows -> corner_players_55_282.parquet

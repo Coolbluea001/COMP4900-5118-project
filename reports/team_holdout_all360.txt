@@ -1,0 +1,13 @@
+Later-match holdout, tag all360: teams with >= 30 deliveries split by match date
+teams evaluated: 32  (alpha = 15; criterion: mean shrunk gain > 0 with 90 % CI above 0)
+
+technique  teams  32 | shrunk gain +0.0036 nats/corner [90% CI -0.0208, +0.0287] | teams with gain > 0: 17/32 | FAIL
+           raw (no pooling) gain -0.0449 [-0.0868, -0.0045] | teams > 0: 14/32
+           flagged in early half: 46; later share on the same side of the pool: 31/46 (67%)
+end_zone   teams  32 | shrunk gain -0.0523 nats/corner [90% CI -0.0884, -0.0147] | teams with gain > 0: 6/32 | FAIL
+           raw (no pooling) gain -0.0769 [-0.1150, -0.0374] | teams > 0: 7/32
+           flagged in early half: 45; later share on the same side of the pool: 27/45 (60%)
+cluster_id teams  24 | shrunk gain +0.0435 nats/corner [90% CI +0.0092, +0.0797] | teams with gain > 0: 16/24 | PASS
+           raw (no pooling) gain +0.0042 [-0.0540, +0.0631] | teams > 0: 14/24
+           flagged in early half: 42; later share on the same side of the pool: 31/42 (74%)
+shot_rate  teams  32 | shrunk gain -0.0044 Brier points [90% CI -0.0091, -0.0001] | teams with gain > 0: 16/32 | FAIL

@@ -16,7 +16,7 @@ c = pd.read_parquet(load.PROCESSED / f"{tag}.parquet")
 d = c[~c.is_short]
 
 lines = [
-    f"corner-type passes: {len(c)}  | deliveries (non-short): {len(d)}  | short: {int(c.is_short.sum())}",
+    f"corners: {len(c)} (direct shots {int((c.technique == 'Direct').sum())})  | deliveries (non-short): {len(d)}  | short: {int(c.is_short.sum())}",
     f"matches: {c.match_id.nunique()}  | deliveries/match: {len(d)/c.match_id.nunique():.2f}  | per team-game: {len(d)/c.match_id.nunique()/2:.2f}",
     f"360 coverage of deliveries: {d.has_360.sum()}/{len(d)} = {d.has_360.mean():.0%}",
     f"shot within 10s: {d.shot_in_window.mean():.1%}  | goals: {int(d.goal.sum())} ({d.goal.mean():.2%})  | mean xG/delivery: {d.shot_xg.fillna(0).mean():.3f}",
@@ -31,7 +31,7 @@ fig = plt.figure(figsize=(14, 10))
 # 1 technique mix
 ax = fig.add_subplot(2, 2, 1)
 c.technique.value_counts().plot.bar(ax=ax, color="#4c72b0")
-ax.set_title("Delivery technique (all corner-type passes)"); ax.set_xlabel(""); ax.tick_params(axis="x", rotation=0)
+ax.set_title("Delivery technique (all corners)"); ax.set_xlabel(""); ax.tick_params(axis="x", rotation=0)
 # 2 end locations on pitch (side-normalised, taker at bottom-left)
 pitch = VerticalPitch(pitch_type="statsbomb", half=True, line_color="grey")
 ax = fig.add_subplot(2, 2, 2)

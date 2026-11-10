@@ -1,0 +1,47 @@
+building 12 competition-season(s)
+  1. Bundesliga 2023/2024: 10/34 matches
+  1. Bundesliga 2023/2024: 20/34 matches
+  1. Bundesliga 2023/2024: 30/34 matches
+  African Cup of Nations 2023: 10/52 matches
+  African Cup of Nations 2023: 20/52 matches
+  African Cup of Nations 2023: 30/52 matches
+  African Cup of Nations 2023: 40/52 matches
+  African Cup of Nations 2023: 50/52 matches
+  FIFA World Cup 2022: 10/64 matches
+  FIFA World Cup 2022: 20/64 matches
+  FIFA World Cup 2022: 30/64 matches
+  FIFA World Cup 2022: 40/64 matches
+  FIFA World Cup 2022: 50/64 matches
+  FIFA World Cup 2022: 60/64 matches
+  La Liga 2020/2021: 10/35 matches
+  La Liga 2020/2021: 20/35 matches
+  La Liga 2020/2021: 30/35 matches
+  Ligue 1 2022/2023: 10/32 matches
+  Ligue 1 2022/2023: 20/32 matches
+  Ligue 1 2022/2023: 30/32 matches
+  Ligue 1 2021/2022: 10/26 matches
+  Ligue 1 2021/2022: 20/26 matches
+  UEFA Euro 2024: 10/51 matches
+  UEFA Euro 2024: 20/51 matches
+  UEFA Euro 2024: 30/51 matches
+  UEFA Euro 2024: 40/51 matches
+  UEFA Euro 2024: 50/51 matches
+  UEFA Euro 2020: 10/51 matches
+  UEFA Euro 2020: 20/51 matches
+  UEFA Euro 2020: 30/51 matches
+  UEFA Euro 2020: 40/51 matches
+  UEFA Euro 2020: 50/51 matches
+  UEFA Women's Euro 2025: 10/31 matches
+  UEFA Women's Euro 2025: 20/31 matches
+  UEFA Women's Euro 2025: 30/31 matches
+  UEFA Women's Euro 2022: 10/31 matches
+  UEFA Women's Euro 2022: 20/31 matches
+  UEFA Women's Euro 2022: 30/31 matches
+  Women's World Cup 2023: 10/64 matches
+  Women's World Cup 2023: 20/64 matches
+  Women's World Cup 2023: 30/64 matches
+  Women's World Cup 2023: 40/64 matches
+  Women's World Cup 2023: 50/64 matches
+  Women's World Cup 2023: 60/64 matches
+corners: 4484 rows -> corners_all360.parquet
+players: 45813 rows -> corner_players_all360.parquet

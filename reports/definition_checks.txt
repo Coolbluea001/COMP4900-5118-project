@@ -1,0 +1,41 @@
+A. What counts as a corner
+   corner passes (pass_type Corner): 38,799
+   direct attempts (shot_type Corner): 33  (goals 18, saved/post/off 15)
+   total corners: 38,832 in 3,961 matches
+   start location within 1 unit of a corner arc: 38,596 of 38,832
+   team names taken from the match table by team id; 354 team ids, 354 names
+
+B. Where the outcome chain ends
+   restarts that keep the previous possession id: 0 of 422,060 (every stoppage opens a new possession)
+   chain end, all corners: stoppage 16,380 (42.2%), time_cap 14,311 (36.9%), possession_change 6,779 (17.5%), corner_out 948 (2.4%), period_end 414 (1.1%)
+   chain end, deliveries:  stoppage 14,085 (43.2%), time_cap 11,261 (34.5%), possession_change 5,971 (18.3%), corner_out 945 (2.9%), period_end 338 (1.0%)
+   chains ended by a stoppage, by restart: Goal Kick 5,929, Throw-in 3,521, Corner 3,234, Free Kick 2,311, Kick Off 1,104, Penalty 118, Referee Ball-Drop 93, Free Kick shot 69, Corner shot 1
+   penalties won: 118 | attacking free kicks won: 287
+   first contact: attacking 10,915 (33.5%), defending 19,879 (61.0%), none 1,806 (5.5%) of deliveries
+   first contact within 5 s of the kick: 99.0%; max 60.7 s
+
+C. Delivery classes (all corners)
+   Inswinging   15,740
+   Outswinging  11,001
+   Short         6,232
+   Straight      3,402
+   Unknown       1,429
+   Driven          995
+   Direct           33
+   delivery kinds: direct 32,567, short_second_ball 3,989, short 2,243, direct_shot 33
+   short corners: median pass length 11.0; second ball linked 64%
+   lofted deliveries ending outside the box: 1,289, median length 66; completed and shorter than 25 units: 10
+   Unknown technique by competition-season (top): FA Women's Super League 2018/2019 593, FIFA World Cup 2018 472, NWSL 2018 284, Champions League 2011/2012 18, Champions League 2013/2014 17
+
+D. Corners per team
+   all     comp-seasons  80 | matches 3,961 | corners 38,832 | deliveries 32,600 | teams 353 | deliveries per team median 58 (IQR 12-144, max 2,151) | teams with >= 30: 206
+   all360  comp-seasons  12 | matches   477 | corners  4,484 | deliveries  3,653 | teams 172 | deliveries per team median 11 (IQR 6-24, max 186) | teams with >= 30: 32
+   55_282  comp-seasons   1 | matches    51 | corners    512 | deliveries    409 | teams  24 | deliveries per team median 15 (IQR 11-24, max 32) | teams with >= 30: 2
+   single-club subset: Ligue 1 2021/2022 follows Paris Saint-Germain (26 matches)
+   single-club subset: Ligue 1 2022/2023 follows Paris Saint-Germain (32 matches)
+   single-club subset: 1. Bundesliga 2023/2024 follows Bayer Leverkusen (34 matches)
+   single-club subset: La Liga 2020/2021 follows Barcelona (35 matches)
+   single-club subset: Major League Soccer 2023 follows Inter Miami (6 matches)
+
+E. Score reconstruction from events (periods 1-4)
+   matches agreeing with the official score: 3,961 of 3,961
