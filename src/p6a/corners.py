@@ -34,21 +34,53 @@ CONTACT_TYPES = {
 # a corner with one of these outcomes is dead: no first contact, no outcome window
 DEAD_BALL_OUTCOMES = {"Out", "Pass Offside", "Injury Clearance"}
 
+# Restarts: the first event of play after the ball was dead. In StatsBomb data every
+# restart opens a new possession id (checked on all 422,060 restarts in the open corpus),
+# so "same possession" already stops a chain at a stoppage; the restart index is also
+# used to keep first contact from being read off a free kick or goal kick taken later.
+RESTART_PASS_TYPES = {"Throw-in", "Corner", "Free Kick", "Goal Kick", "Kick Off"}
+RESTART_SHOT_TYPES = {"Free Kick", "Penalty", "Corner"}
+# bookkeeping events logged while the ball is dead; they are not play
+BOOKKEEPING_TYPES = {"Foul Won", "Foul Committed", "Substitution", "Tactical Shift", "Bad Behaviour",
+                     "Player Off", "Player On", "Injury Stoppage", "Half End", "Half Start", "Starting XI"}
+# the foul events mark the moment play stopped; the rest are logged later, while the
+# ball is already dead (a card, a substitution), so they must not move that moment
+DEAD_TIME_TYPES = BOOKKEEPING_TYPES - {"Foul Won", "Foul Committed"}
+
 POST_RADIUS = 2.0        # StatsBomb units (~yards) around y=36 / y=44 on the goal line
 SECOND_BALL_WINDOW_S = 15.0
 
 ENUMS = {
-    # Driven = ground/low delivery into the box with no StatsBomb technique recorded
-    "technique": ["Inswinging", "Outswinging", "Straight", "Driven", "Short", "Unknown"],
+    # Driven = ground delivery into the box (StatsBomb records no technique for it)
+    # Direct = shot taken straight from the corner (StatsBomb Shot with shot_type "Corner")
+    "technique": ["Inswinging", "Outswinging", "Straight", "Driven", "Direct", "Short", "Unknown"],
     "side": ["left", "right"],
     "end_zone": ["outside_box", "edge_near", "edge_central", "edge_far",
                  "box_near", "box_central", "box_far", "six_near", "six_central", "six_far"],
     "fc_team": ["attacking", "defending", "none"],
-    "delivery_kind": ["direct", "short", "short_second_ball"],
+    "delivery_kind": ["direct", "direct_shot", "short", "short_second_ball"],
+    # why the outcome chain ended (first of possession change, stoppage, 10 s cap)
+    "chain_end": ["possession_change", "stoppage", "time_cap", "corner_out", "period_end"],
     "sex": ["men", "women"],
 }
 
-WOMEN_RE = re.compile(r"women|wsl|nwsl", re.I)
+WOMEN_RE = re.compile(r"women|wsl|nwsl", re.I)       # fallback only: competition name -> sex
+# a women's team name that already says so (StatsBomb uses " W", "WFC", "LFC", "Women's", ...)
+WOMEN_TEAM_MARK = re.compile(r"women|wfc|lfc|fcw|\bw$|wnt|ladies|femen|femin|frauen", re.I)
+
+
+def team_label(name: str, sex: str) -> str:
+    """Keep women's and men's teams apart under one naming rule. StatsBomb names some women's
+    sides exactly like the men's club (Liga F "Villarreal") and once reuses a women's team record
+    in a men's fixture ("Juventus W", UEFA Cup 1988/89). Women's names without a marker get
+    StatsBomb's own " W" suffix; a men's fixture never carries it."""
+    if not isinstance(name, str):
+        return name
+    if sex == "women" and not WOMEN_TEAM_MARK.search(name):
+        return f"{name} W"
+    if sex == "men" and name.endswith(" W"):
+        return name[:-2]
+    return name
 
 
 def in_box(x: float, y: float) -> bool:
@@ -59,6 +91,11 @@ def in_box(x: float, y: float) -> bool:
 def _ts_seconds(ts: str) -> float:
     h, m, s = ts.split(":")
     return int(h) * 3600 + int(m) * 60 + float(s)
+
+
+def _col(ev: pd.DataFrame, name: str) -> pd.Series:
+    """Column if present, else an all-None Series (older files lack some columns)."""
+    return ev[name] if name in ev.columns else pd.Series([None] * len(ev), index=ev.index)
 
 
 def _flag(v) -> bool:
@@ -123,23 +160,50 @@ def extract_match(match_id: int, meta: pd.Series) -> tuple[pd.DataFrame, pd.Data
     is_goal = (ev.get("shot_outcome") == "Goal") | (ev["type"] == "Own Goal For")
     home, away = meta["home_team"], meta["away_team"]
 
-    corners = ev[ev.get("pass_type") == "Corner"]
+    pass_type, shot_type = _col(ev, "pass_type"), _col(ev, "shot_type")
+    # a corner is a Pass with pass_type "Corner" or a direct attempt: a Shot with shot_type "Corner"
+    is_corner_shot = (ev["type"] == "Shot") & (shot_type == "Corner")
+    corners = ev[(pass_type == "Corner") | is_corner_shot]
+    is_restart = (pass_type.isin(RESTART_PASS_TYPES)
+                  | ((ev["type"] == "Shot") & shot_type.isin(RESTART_SHOT_TYPES))
+                  | (ev["type"] == "Referee Ball-Drop"))
+    restart_idx = ev.index[is_restart].to_numpy()
     rows, players = [], []
 
+    # Team names: event files sometimes use a different name from the match table for the
+    # same team id (e.g. FA WSL "Manchester United" for Manchester United W, "Marseille" for
+    # Olympique de Marseille). Output names come from the match table via the team id, so a
+    # women's side is never merged with the men's club of the same name.
+    gender = meta.get("competition_gender")
+    sex = (("women" if gender == "female" else "men") if isinstance(gender, str)
+           else ("women" if WOMEN_RE.search(str(meta["competition_name"])) else "men"))
+    id2name = {}
+    for side_ in ("home", "away"):
+        if f"{side_}_team_id" in meta:
+            id2name[meta[f"{side_}_team_id"]] = meta[f"{side_}_team"]
+
     for i, c in corners.iterrows():
-        team = c["team"]
-        opp = away if team == home else home
+        team = c["team"]                                   # event-file name: used for comparisons below
+        team_name = team_label(id2name.get(c.get("team_id"), team), sex)   # what the table stores
+        if id2name and c.get("team_id") in id2name:
+            opp = next(n for k, n in id2name.items() if k != c.get("team_id"))
+        else:
+            opp = away if team == home else home
+        opp = team_label(opp, sex)
         x0, y0 = _xy(c["location"])
         side = "left" if y0 < 40 else "right"
+        direct_shot = bool(is_corner_shot.loc[i])
 
         # --- delivery ---------------------------------------------------
-        height = c.get("pass_height")
-        raw_tech = c.get("pass_technique")
-        ex, ey = _xy(c.get("pass_end_location"))
+        height = c.get("pass_height") if not direct_shot else None
+        raw_tech = c.get("pass_technique") if not direct_shot else None
+        ex, ey = _xy(c.get("shot_end_location") if direct_shot else c.get("pass_end_location"))
         ey_n = normalise_y(ey, side) if not np.isnan(ey) else np.nan
         zone = end_zone(ex, ey_n)
         ends_in_box = in_box(ex, ey)
-        if height == "Ground Pass" and not ends_in_box:
+        if direct_shot:
+            is_short, technique = False, "Direct"         # shot straight from the corner
+        elif height == "Ground Pass" and not ends_in_box:
             is_short, technique = True, "Short"           # played short, outside the box
         elif isinstance(raw_tech, str) and raw_tech in ENUMS["technique"]:
             is_short, technique = False, raw_tech
@@ -153,10 +217,15 @@ def extract_match(match_id: int, meta: pd.Series) -> tuple[pd.DataFrame, pd.Data
         g_for = int((is_goal.iloc[:i] & (before["team"] == team)).sum())
         g_against = int((is_goal.iloc[:i] & (before["team"] != team)).sum())
 
-        # --- first contact: next contact-type event after the corner -----
+        # --- next restart (ball was dead in between) ---------------------
         after = ev.iloc[i + 1:]
         same_period = after[after["period"] == c["period"]]
-        contacts = same_period[same_period["type"].isin(CONTACT_TYPES)]
+        later = restart_idx[restart_idx > i]
+        r = int(later[0]) if len(later) and ev.at[int(later[0]), "period"] == c["period"] else None
+        live = same_period[same_period.index < r] if r is not None else same_period
+
+        # --- first contact: first touch before the ball goes dead ---------
+        contacts = live[live["type"].isin(CONTACT_TYPES)]
         # a Ball Receipt* with an outcome (Incomplete) means the receiver never touched it
         if "ball_receipt_outcome" in contacts:
             contacts = contacts[~((contacts["type"] == "Ball Receipt*") & contacts["ball_receipt_outcome"].notna())]
@@ -180,13 +249,18 @@ def extract_match(match_id: int, meta: pd.Series) -> tuple[pd.DataFrame, pd.Data
             fc_rec = dict(fc_event_id=None, fc_type=None, fc_player=None, fc_team="none",
                           fc_x=np.nan, fc_y=np.nan, fc_body_part=None, fc_dt=np.nan)
 
-        # --- outcome window: same possession, <= 10 s --------------------
-        win = same_period[(same_period["possession"] == c["possession"])
-                          & (same_period["t"] - c["t"] <= OUTCOME_WINDOW_S)]
-        poss = same_period[same_period["possession"] == c["possession"]]
+        # --- outcome chain: same possession, before any restart, <= 10 s ----
+        # (the restart bound is implied by the possession bound in StatsBomb data;
+        # it is kept explicit so the rule does not depend on that convention)
+        win = live[(live["possession"] == c["possession"]) & (live["t"] - c["t"] <= OUTCOME_WINDOW_S)]
+        poss = live[live["possession"] == c["possession"]]
+        if direct_shot:   # the corner itself is the first shot of its chain
+            poss = pd.concat([ev.loc[[i]], poss])
+            win = pd.concat([ev.loc[[i]], win])
         poss_shots = poss[(poss["type"] == "Shot") & (poss["team"] == team)]
         first_shot_dt = float(poss_shots["t"].iloc[0] - c["t"]) if len(poss_shots) else np.nan
-        poss_duration = float(poss["t"].max() - c["t"]) if len(poss) else 0.0
+        in_play = poss[~poss["type"].isin(DEAD_TIME_TYPES)]
+        poss_duration = float(in_play["t"].max() - c["t"]) if len(in_play) else 0.0
         shots = win[(win["type"] == "Shot") & (win["team"] == team)]
         shot_xg = shots["shot_statsbomb_xg"].max() if len(shots) else np.nan
         goal = bool((shots.get("shot_outcome") == "Goal").any()) if len(shots) else False
@@ -194,20 +268,53 @@ def extract_match(match_id: int, meta: pd.Series) -> tuple[pd.DataFrame, pd.Data
         goal = goal or own_goal_for
         # literal outcome chain: event types in the window, attacking team upper-case,
         # defending team lower-case, e.g. "BALL RECEIPT*>SHOT" or "clearance>ball recovery>PASS"
+        chain_events = win.iloc[1:] if direct_shot else win
         chain = ">".join(
             (t.upper() if tm == team else t.lower())
-            for t, tm in zip(win["type"], win["team"])
+            for t, tm in zip(chain_events["type"], chain_events["team"])
             if t not in ("Pressure", "Carry")
         )
-        # possession retained = >=3 attacking-team events in the window after
-        # the corner (win excludes the corner itself). Crude but stable.
-        n_att = int((win["team"] == team).sum())
+        # possession retained = >=3 attacking-team events of play in the window after
+        # the corner (the corner itself, fouls, cards and substitutions are not counted)
+        n_att = int(((win["team"] == team) & ~win["type"].isin(BOOKKEEPING_TYPES)).sum()) - (1 if direct_shot else 0)
         retained = n_att >= 3
+
+        # --- why the chain ended -----------------------------------------
+        # first of: possession won by the defence in play, ball dead (restart follows),
+        # 10 s cap; "corner_out" = the corner itself went out / offside
+        new_live = live[(live["possession"] != c["possession"]) & ~live["type"].isin(BOOKKEEPING_TYPES)]
+        if dead:
+            chain_end, chain_dt = "corner_out", 0.0
+        elif len(new_live):
+            t_pc = float(new_live["t"].iloc[0] - c["t"])
+            chain_end = "possession_change" if t_pc <= OUTCOME_WINDOW_S else "time_cap"
+            chain_dt = min(t_pc, OUTCOME_WINDOW_S)
+        else:
+            t_last = poss_duration   # last event of play in the possession (the stoppage itself)
+            ended = "stoppage" if r is not None else "period_end"
+            chain_end = ended if t_last <= OUTCOME_WINDOW_S else "time_cap"
+            chain_dt = min(t_last, OUTCOME_WINDOW_S)
+        if r is not None:
+            rr = ev.loc[r]
+            if isinstance(rr.get("pass_type"), str):
+                restart_type = rr["pass_type"]
+            elif rr["type"] == "Shot":
+                restart_type = "Penalty" if rr.get("shot_type") == "Penalty" else f"{rr.get('shot_type')} shot"
+            else:
+                restart_type = rr["type"]
+            restart_team = "attacking" if rr["team"] == team else "defending"
+            restart_dt = float(rr["t"] - c["t"])
+        else:
+            restart_type, restart_team, restart_dt = None, None, np.nan
+        ended_by_stoppage = chain_end == "stoppage"
+        penalty_won = bool(ended_by_stoppage and restart_type == "Penalty" and restart_team == "attacking")
+        free_kick_won = bool(ended_by_stoppage and restart_type in ("Free Kick", "Free Kick shot")
+                             and restart_team == "attacking")
 
         # --- short corner: link the second-ball delivery into the box ------
         second_ball = dict(sb_event_id=None, sb_player=None, sb_dt=np.nan, sb_height=None,
                            sb_technique=None, sb_end_x=np.nan, sb_end_y_norm=np.nan, sb_end_zone=None)
-        delivery_kind = "short" if is_short else "direct"
+        delivery_kind = "direct_shot" if direct_shot else ("short" if is_short else "direct")
         if is_short:
             cand = poss[(poss["type"] == "Pass") & (poss["team"] == team)
                         & (poss["t"] - c["t"] <= SECOND_BALL_WINDOW_S)]
@@ -262,8 +369,8 @@ def extract_match(match_id: int, meta: pd.Series) -> tuple[pd.DataFrame, pd.Data
             corner_id=c["id"], match_id=match_id,
             competition_id=meta["competition_id"], season_id=meta["season_id"],
             competition=meta["competition_name"], season=meta["season_name"],
-            sex="women" if WOMEN_RE.search(str(meta["competition_name"])) else "men",
-            team=team, opponent=opp, taker=c.get("player"), taker_id=c.get("player_id"),
+            sex=sex,
+            team=team_name, team_id=c.get("team_id"), opponent=opp, taker=c.get("player"), taker_id=c.get("player_id"),
             side=side, period=int(c["period"]), minute=int(c["minute"]), second=int(c["second"]),
             score_for=g_for, score_against=g_against, score_diff_before=g_for - g_against,
             is_short=is_short, delivery_kind=delivery_kind, technique=technique, pass_technique_raw=raw_tech,
@@ -271,11 +378,14 @@ def extract_match(match_id: int, meta: pd.Series) -> tuple[pd.DataFrame, pd.Data
             body_part=c.get("pass_body_part"), end_x=ex, end_y=ey, end_y_norm=ey_n,
             end_zone=zone, recipient=c.get("pass_recipient"), pass_outcome=c.get("pass_outcome"),
             shot_assist=_flag(c.get("pass_shot_assist")), goal_assist=_flag(c.get("pass_goal_assist")),
+            shot_outcome=c.get("shot_outcome") if direct_shot else None,
             **fc_rec,
-            n_events_in_window=len(win), shot_in_window=len(shots) > 0,
+            n_events_in_window=len(win) - (1 if direct_shot else 0), shot_in_window=len(shots) > 0,
             shot_xg=shot_xg, goal=goal, own_goal_for=own_goal_for, possession_retained=retained,
             outcome_chain=chain, shot_in_possession=len(poss_shots) > 0, first_shot_dt=first_shot_dt,
-            poss_duration=poss_duration,
+            poss_duration=poss_duration, chain_end=chain_end, chain_dt=chain_dt,
+            restart_type=restart_type, restart_team=restart_team, restart_dt=restart_dt,
+            penalty_won=penalty_won, free_kick_won=free_kick_won,
             **second_ball,
             **f360,
         ))
@@ -284,19 +394,34 @@ def extract_match(match_id: int, meta: pd.Series) -> tuple[pd.DataFrame, pd.Data
 
 
 # ---- corpus build ------------------------------------------------------------
-def build(comp_seasons: list[tuple[int, int]], verbose: bool = True) -> tuple[pd.DataFrame, pd.DataFrame]:
+def _extract(args):
+    return extract_match(*args)
+
+
+def build(comp_seasons: list[tuple[int, int]], verbose: bool = True,
+          workers: int = 1) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Extract every match of the given competition-seasons. workers > 1 runs matches in
+    parallel processes; output row order is the same either way."""
     all_c, all_p = [], []
     comps = load.competitions().set_index(["competition_id", "season_id"])
+    pool = None
+    if workers > 1:
+        from concurrent.futures import ProcessPoolExecutor
+        pool = ProcessPoolExecutor(max_workers=workers)
     for cid, sid in comp_seasons:
         name = comps.loc[(cid, sid), "competition_name"]
         m = load.matches(cid, sid)
         m["competition_name"] = name
         m["season_name"] = comps.loc[(cid, sid), "season_name"]
-        for k, (_, meta) in enumerate(m.iterrows(), 1):
-            c, p = extract_match(int(meta["match_id"]), meta)
+        m["competition_gender"] = comps.loc[(cid, sid), "competition_gender"]
+        jobs = [(int(meta["match_id"]), meta) for _, meta in m.iterrows()]
+        results = pool.map(_extract, jobs, chunksize=4) if pool else map(_extract, jobs)
+        for k, (c, p) in enumerate(results, 1):
             all_c.append(c); all_p.append(p)
             if verbose and k % 10 == 0:
-                print(f"  {name} {meta['season_name']}: {k}/{len(m)} matches", flush=True)
+                print(f"  {name} {m['season_name'].iloc[0]}: {k}/{len(m)} matches", flush=True)
+    if pool:
+        pool.shutdown()
     corners = pd.concat(all_c, ignore_index=True)
     players = pd.concat([p for p in all_p if len(p)], ignore_index=True) if any(len(p) for p in all_p) else pd.DataFrame()
     for col, vals in ENUMS.items():

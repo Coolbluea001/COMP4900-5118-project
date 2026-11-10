@@ -16,6 +16,16 @@ def test_end_zone_grid():
     assert end_zone(118, 70) == "outside_box" and end_zone(110, 10) == "outside_box"
     assert end_zone(np.nan, 40) == "outside_box"
 
+def test_team_label_keeps_sexes_apart():
+    from p6a.corners import team_label
+    assert team_label("Villarreal", "women") == "Villarreal W"
+    assert team_label("Villarreal", "men") == "Villarreal"
+    assert team_label("Juventus W", "men") == "Juventus"
+    assert team_label("Juventus W", "women") == "Juventus W"
+    assert team_label("England Women's", "women") == "England Women's"
+    assert team_label("Arsenal WFC", "women") == "Arsenal WFC"
+
+
 def test_short_and_driven_rules():
     from p6a.corners import in_box
     assert in_box(110, 40) and not in_box(100, 40) and not in_box(110, 10)
@@ -37,7 +47,7 @@ def test_extract_match_regression():
     meta = pd.Series(dict(home_team="Portugal", away_team="Czech Republic", competition_id=55,
                           season_id=282, competition_name="UEFA Euro", season_name="2024"))
     c, p = corners.extract_match(3930166, meta)
-    assert len(c) == 13                       # corner-type passes
+    assert len(c) == 13                       # corners (all passes in this match)
     assert (~c.is_short).sum() == 6           # delivered
     assert c.has_360.sum() == 3
     assert set(c.technique.astype(str)) <= set(corners.ENUMS["technique"])
