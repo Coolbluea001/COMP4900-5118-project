@@ -16,12 +16,13 @@
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 % Without the Libertine fonts (they ship with Overleaf and full TeX Live) acmart falls back to
 % Computer Modern; Latin Modern keeps that fallback scalable.
-\IfFileExists{libertine.sty}{}{\usepackage{lmodern}}
+\IfFileExists{libertine.sty}{}{\usepackage{lmodern}%
+  \AtBeginDocument{\let\oldbibfont\bibfont \renewcommand{\bibfont}{\oldbibfont\raggedright}}}
 
 \begin{document}
 
 \title{Project Proposal for P6-a: Set-piece mining on open data}
-\subtitle{Revised proposal, November 10, 2026}
+\subtitle{Revised proposal, November 2026}
 
 \author{Ryan Herzog}
 \affiliation{%
@@ -75,7 +76,7 @@ already changed three of them (Sections~\ref{sec:corner}, \ref{sec:chain} and~\r
       (Section~\ref{sec:reliability}) & setups pass; technique, zone, shot rate fail \\
     5 & Dossiers & one for every team with 30+ deliveries in the 360 subset & 32 of 32 \\
     6 & Reproducible & a clean clone on another machine rebuilds Euro 2024 with an unchanged sanity report and
-      passing tests & counts and tests match on a second machine; report check due \\
+      passing tests & passed on a second machine (macOS), Nov~11 \\
     7 & Paper & descriptive paper of at least 7 pages submitted & due Dec~18 \\
     \bottomrule
   \end{tabular}
@@ -108,7 +109,7 @@ out (2.9\%) or the end of a period (1.0\%).
 Each chain records first contact (the first touch by either team before the ball goes dead), any shot and its
 xG, a goal (own goals included), possession kept (at least 3 attacking events of play) and the restart that
 followed. Bounding first contact by the stoppage changed 852 corners where play stopped before anyone touched
-the ball, almost all for a foul. The 118 penalties won from corners are flagged, not counted as corner goals.
+the ball, almost all for a foul. We flag the 118 penalties won from corners and do not count them as corner goals.
 
 \subsection{Delivery classes}
 Every corner falls in exactly one class (Table~\ref{tab:classes}). High or low corners that land outside the

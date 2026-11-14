@@ -148,8 +148,8 @@ polygon (median 0.92; frames below 0.8, 8 %, are excluded from clustering).
 **Verification.** Full-time scores reconstructed from the events agree with StatsBomb's match table for all 3,961
 matches. Corner ids are unique and every corner flagged as having a frame has frame rows; the build stops if either
 check fails. An independent code review found seven defects, all fixed and covered by tests, before the numbers in
-this paper were produced. A fresh clone on a second machine reproduced the Euro 2024 build and tests before the
-November 10 rule changes, and will be rerun on the final rules. Two of us will also hand-check 100 sampled corners
+this paper were produced. A fresh clone on a second machine (macOS) reproduced the Euro 2024 build, the sanity report and the tests
+on the current rules (November 11). Two of us will also hand-check 100 sampled corners
 against the raw event log (85 random, 15 edge cases), reporting per-field accuracy with a Wilson interval and
 agreement as Cohen's kappa (README Reference L).
 
