@@ -62,6 +62,9 @@ python scripts/dossier.py corners_all360 --min-n 30     # dossier for every team
 make holdout           # later-match test of team profiles (all360)
 make checks            # definition checks + final-score rebuild over every match (needs `make all`)
 make audit             # draw the 100-corner manual-audit sheet (needs `make all`)
+make audit_score       # score the sheet once the reviewer columns are marked
+make features          # feature-set comparison behind the clustering (Euro 2024)
+make lateral           # finer width bins vs the 3x3 grid (all360)
 make paper             # paper/draft.pdf
 ```
 The `data/processed/*.parquet` outputs are committed, so you can skip every build step and go straight to analysis.
@@ -82,21 +85,24 @@ The `data/processed/*.parquet` outputs are committed, so you can skip every buil
 | `scripts/sanity.py` | Counts and four plots to eyeball a build. | A |
 | `scripts/definition_checks.py` | The evidence behind each definition (corner identification, chain end, delivery classes, corners per team) and a final-score rebuild for every match → `reports/definition_checks.txt`. | all |
 | `scripts/audit_sample.py` | Draws the 100-corner manual-audit sheet: each corner's labels next to its raw event sequence. | all |
+| `scripts/audit_score.py` | Scores the marked audit sheet: per-field accuracy on the random 85 with a Wilson 90 % interval, Cohen's kappa between reviewers, edge cases separately. | all |
 | `scripts/cluster_setups.py` | Runs the clustering, prints k-selection and hold-out stability, draws centroid heatmaps. | B |
 | `scripts/cluster_outcomes.py` | Tests whether setup clusters differ in outcome after adjusting for competition (logistic regression). | B |
+| `scripts/feature_sets.py` | Compares four feature sets for the setup clustering on Euro 2024 (silhouette, split-half ARI) → `reports/feature_sets_55_282.csv`. | B |
+| `scripts/lateral_bins.py` | Tests finer width bins (3×4, 3×5) against the 3×3 grid by hold-out ARI and counts attackers in the central band → `reports/lateral_bins_all360.{txt,csv}`. | B |
 | `scripts/team_signatures.py` | Builds the all-teams table and per-team signature figures. | C |
 | `scripts/team_holdout.py` | Later-match holdout: does a profile from a team's earlier matches predict its later corners better than the pool? Committed before its first run. | C |
 | `scripts/dossier.py` | Renders a self-contained HTML dossier per team, with placeholders for P6-b/P6-c/P4. | C |
 | `tests/test_rules.py` | Unit tests for the rules + a regression test on one cached match. | all |
 | `proposal/` | The revised two-page proposal in ACM format (`p6a-proposal-revised.tex` → `.pdf`); `make proposal` rebuilds it. | all |
-| `paper/draft.md`, `paper/draft.pdf`, `paper/figures/` | The paper (draft v0.5). `make paper` rebuilds the PDF (needs pandoc + wkhtmltopdf). | all |
+| `paper/draft.md`, `paper/draft.pdf`, `paper/figures/` | The paper (draft v0.6). `make paper` rebuilds the PDF (needs pandoc + wkhtmltopdf). | all |
 | `paper/outline.md` | The original paper plan (superseded by `draft.md`; its numbers come from an earlier build). | — |
 | `LICENSE`, `NOTICE` | Code is MIT; data and figures are StatsBomb-derived, attribution + non-commercial. | — |
 | `data/processed/corners_<tag>.parquet` | **The deliverable table.** One row per corner. Tags: `55_282` (Euro 2024), `all360` (12 comp-seasons with 360), `all` (whole corpus). | read by B, C |
 | `data/processed/corner_players_<tag>.parquet` | One row per player in a freeze frame (keepers included, flagged). | read by B |
 | `data/processed/setup_clusters_<tag>.parquet` | `corner_id → cluster_id`. | read by C |
 | `data/processed/team_table_<tag>.parquet/.csv` | One row per team: shrunk rates with 90 % intervals, dominant technique/zone/cluster, signature strings. | read by C |
-| `reports/` | Figures, tables and dossiers produced by the scripts (`sanity_*`, `clusters_*`, `signature_*`, `dossier_*`, `cluster_outcomes_*`, `team_holdout_*`, `definition_checks.txt`, `audit_sample.csv`). | all |
+| `reports/` | Figures, tables and dossiers produced by the scripts (`sanity_*`, `clusters_*`, `feature_sets_*`, `lateral_bins_*`, `signature_*`, `dossier_*`, `cluster_outcomes_*`, `team_holdout_*`, `definition_checks.txt`, `audit_sample.csv`). | all |
 | `data/interim/`, `data/raw/` | Cache and optional raw clone. Git-ignored; rebuilt by the scripts. | — |
 | `Makefile`, `requirements.txt` | Build targets and Python dependencies. | — |
 
@@ -287,14 +293,15 @@ python scripts/cluster_setups.py corners_all360 5      # fixed k
 ```
 Eligibility: `has_360 & ~is_short & visible_frac >= 0.8`. Features: attacker counts in a 3×3 grid
 over the box (depth edge/box/six × width near/central/far), sqrt-transformed, k-means.
-Feature-set comparison on Euro 2024 (Nov 7, 251 frames, one seed; ranges over k = 3–5) that led to this choice:
+Feature-set comparison on Euro 2024 that led to this choice (`make features` → `reports/feature_sets_55_282.csv`;
+252 frames; silhouette at seed 0, split-half ARI = median over 10 k-means seeds, both halves; ranges over k = 3–5):
 
 | feature set | dims | silhouette (k=3..5) | split-half ARI |
 |---|---|---|---|
-| all 40 att+def cells, standardised | 40 | 0.08–0.09 | 0.17–0.51, clusters of size 2–5 |
-| att 20 cells + def by depth, sqrt | 24 | 0.13 | 0.32–0.44 |
-| **att 9 in-box cells, sqrt (default)** | 9 | **0.37–0.38** | **0.77–1.00** |
-| att 20 cells, sqrt + PCA(6) | 6 | 0.21–0.23 | 0.47–0.95 |
+| all 40 att+def cells, standardised | 40 | 0.07–0.09 | 0.24–0.45 |
+| att 20 cells + def by depth, sqrt | 24 | 0.13–0.14 | 0.35–0.57 |
+| **att 9 in-box cells, sqrt (default)** | 9 | **0.37–0.38** | **0.69–1.00** |
+| att 20 cells, sqrt + PCA(6) | 6 | 0.21–0.23 | 0.58–0.98 |
 
 Defender cells add noise, not structure. `k`: among k within 0.02 silhouette of the best with smallest cluster ≥ 5 %,
 the highest *minimum* hold-one-competition-out ARI (single competition: best silhouette). Stability ARIs are medians
@@ -321,8 +328,10 @@ than the spread-column cluster. Descriptive, not causal.
 | 2 | 467 | 1.8 | 3.2 | 0.0 | penalty-spot block, empty six | 37 % | 38 % | **OR 1.30 [1.02, 1.65]** |
 | 3 | 191 | 1.5 | 0.3 | 3.6 | six-yard overload | 73 % | 37 % | OR 0.84 [0.58, 1.22] |
 
-Lateral bins were tested and rejected (Nov 8, one seed): splitting the central band at y = 40 (3×4) or at the posts
-(3×5) drops the minimum hold-out ARI (k = 3–6) to 0.26–0.42 and 0.10–0.16 respectively. Where attackers stand
+Lateral bins were tested and rejected (`make lateral` → `reports/lateral_bins_all360.{txt,csv}`, median over 10 k-means
+seeds): splitting the central band at y = 40 (3×4) or at the posts (3×5) drops the minimum hold-out ARI (k = 3–6) to
+0.27–0.44 and 0.12–0.26 respectively, against 0.72 for the 3×3 grid at k = 4. 96 % of in-box attacker positions
+(11,515 of 11,958 over all 2,194 delivered frames with 360) stand between y = 30 and 50. Where attackers stand
 *across* the box is not a stable team-level pattern in this data; how deep they stack is. The corner taker and both
 keepers are excluded from the histograms.
 
@@ -423,4 +432,5 @@ It reads every cached event file, so it needs `make all` first.
 labels (class, zone, first contact, chain end, outcome) next to the raw StatsBomb event sequence from the kick to 3
 events past the 10 s window. Two reviewers mark each field ok/wrong independently in the `r1_*` / `r2_*` columns, then
 reconcile. We report per-field accuracy on the random 85 with a Wilson 90 % interval and agreement as Cohen's kappa.
-A field passes at ≥ 95 %; a failing field means a rule fix and a fresh sample.
+A field passes at ≥ 95 %; a failing field means a rule fix and a fresh sample. `make audit_score` prints these numbers
+once the `r1_*` (and `r2_*`) columns are filled with ok / wrong; reconciled marks can go in optional `final_*_ok` columns.

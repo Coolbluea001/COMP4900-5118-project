@@ -11,6 +11,8 @@
 | `clusters_<tag>_stability.csv` | hold-one-competition-out ARI per competition | `cluster_setups.py` |
 | `clusters_<tag>_summary.csv` | per-cluster n, box counts, shot/goal rates, in-swing share | `cluster_setups.py` |
 | `cluster_outcomes_<tag>.csv` | competition-adjusted LR tests and odds ratios | `cluster_outcomes.py` |
+| `feature_sets_<tag>.csv` | silhouette and split-half ARI for four setup feature sets, k = 3–5 | `feature_sets.py` |
+| `lateral_bins_<tag>.txt` / `.csv` | finer width bins vs the 3×3 grid: minimum hold-out ARI per k, central-band share | `lateral_bins.py` |
 | `signature_<tag>_<team>.png` | one team's technique / zone / cluster / outcome signature vs pool | `team_signatures.py` |
 | `team_holdout_<tag>.txt` / `.csv`, `team_holdout_<tag>_flags.csv` | later-match holdout: verdict per dimension, per-team gains, flag persistence | `team_holdout.py` |
 | `dossier_<tag>_<team>.html` | one-page dossier per team (git-ignored; regenerate with `dossier.py`) | `dossier.py` |

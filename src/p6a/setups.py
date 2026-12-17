@@ -54,10 +54,11 @@ def setup_table(tag: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     return elig, h
 
 
-# Feature sets. Evaluated on Euro 2024 (249 frames, split-half ARI / silhouette):
-#   full   : all 40 att+def cells, standardised  -> sil 0.08, ARI 0.1-0.4, tiny clusters
-#   att_box: attackers only, 9 in-box cells, sqrt -> sil 0.37, ARI 1.00 (k=3), 0.91 (k=5)
-# Defender cells add noise, not structure (they largely mirror the attackers).
+# Feature sets. Compared on Euro 2024 by scripts/feature_sets.py (252 frames, k = 3-5, split-half ARI as the
+# median over STABILITY_SEEDS; reports/feature_sets_55_282.csv):
+#   full   : all 40 att+def cells, standardised  -> silhouette 0.07-0.09, split-half ARI 0.24-0.45
+#   att_box: attackers only, 9 in-box cells, sqrt -> silhouette 0.37-0.38, split-half ARI 0.69-1.00
+# Both sets that include defenders score lowest on both measures.
 FEATURE_SETS = {
     "att_box": [f"att_{x}_{y}" for x in ("edge", "box", "six") for y in ("near", "cen", "far")],
     "full": None,  # all columns
