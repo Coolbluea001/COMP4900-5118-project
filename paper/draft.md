@@ -1,6 +1,6 @@
 # Setups, not routines: what open event and 360 data can tell you about corner kicks
 
-**Draft v0.5, 2026-11-10.** CARDS Project 6, sub-project P6-a. COMP 4900 / 5118, Carleton University.
+**Draft v0.6, 2026-12-17.** CARDS Project 6, sub-project P6-a. COMP 4900 / 5118, Carleton University.
 Authors: Mohammed Akeef, Ryan Herzog, Antony Ren.
 Every number below is produced by the pipeline in the project repository; the section headings name the file that
 produces each table or figure.
@@ -180,16 +180,16 @@ representation is permutation-invariant, which matters because player order in a
 square-root transformed and clustered with k-means. Eligible frames: delivered corners with a frame and visible
 fraction ≥ 0.8 (2,016 in the 360 set). Four feature sets were compared on Euro 2024 before scaling up (Table 3):
 including defenders, or standardising sparse cells, destroys structure; attackers alone in the nine in-box cells give
-silhouette 0.37–0.38 and split-half agreement 0.77–1.00.
+silhouette 0.37–0.38 and split-half agreement 0.69–1.00.
 
-**Table 3 — Feature-set comparison, Euro 2024, 251 frames, one k-means seed; ranges over k = 3–5** (README Reference G)
+**Table 3 — Feature-set comparison, Euro 2024, 252 frames; split-half ARI is the median over ten k-means seeds; ranges over k = 3–5** (`reports/feature_sets_55_282.csv`)
 
 | Feature set | Dims | Silhouette (k = 3–5) | Split-half ARI |
 |----------------------------------------|-----|------------------|----------------|
-| All 40 attacker + defender cells, standardised | 40 | 0.08–0.09 | 0.17–0.51 |
-| Attackers 20 cells + defenders by depth, sqrt | 24 | 0.13 | 0.32–0.44 |
-| **Attackers, 9 in-box cells, sqrt** | **9** | **0.37–0.38** | **0.77–1.00** |
-| Attackers 20 cells, sqrt + PCA(6) | 6 | 0.21–0.23 | 0.47–0.95 |
+| All 40 attacker + defender cells, standardised | 40 | 0.07–0.09 | 0.24–0.45 |
+| Attackers 20 cells + defenders by depth, sqrt | 24 | 0.13–0.14 | 0.35–0.57 |
+| **Attackers, 9 in-box cells, sqrt** | **9** | **0.37–0.38** | **0.69–1.00** |
+| Attackers 20 cells, sqrt + PCA(6) | 6 | 0.21–0.23 | 0.58–0.98 |
 
 **Choosing k.** Silhouette alone cannot separate k = 3, 4, 5 (0.363 / 0.375 / 0.358). We therefore choose, among k
 within 0.02 of the best silhouette whose smallest cluster holds at least 5 % of frames, the k with the highest
@@ -236,8 +236,8 @@ Attackers stand overwhelmingly within the width of the six-yard box: 96 % of in-
 delivered frames (11,515 of 11,958, keepers excluded) lie between y = 30 and 50. The near and far columns of the
 grid are therefore almost empty, and the four clusters describe depth. We tested finer lateral bins, splitting the
 central band at the goal's centre line (3 × 4) and at the posts (3 × 5). Both destroy cross-competition stability
-(minimum hold-out ARI across k = 3–6, one seed: 0.26–0.42 for 3 × 4, 0.10–0.16 for 3 × 5, against 0.72 for the 3 × 3
-grid at k = 4). Where attackers stand *across* the box at the moment of delivery is not a reproducible team-level
+(minimum hold-out ARI across k = 3–6, median over ten seeds: 0.27–0.44 for 3 × 4, 0.12–0.26 for 3 × 5, against 0.72
+for the 3 × 3 grid at k = 4; `reports/lateral_bins_all360.txt`). Where attackers stand *across* the box at the moment of delivery is not a reproducible team-level
 pattern in this data; how deep they stack is. We take this as a bound on what static frames support, not as a claim
 about football.
 
