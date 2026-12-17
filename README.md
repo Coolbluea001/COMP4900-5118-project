@@ -72,6 +72,8 @@ The `data/processed/*.parquet` outputs are committed, so you can skip every buil
 **Reproducibility check on a second machine:** in a fresh clone run `make euro2024 && make sanity && make test`, then
 `git diff reports/sanity_corners_55_282.txt`. It should print nothing (512 corners, 409 deliveries, 5,649 player rows).
 
+**Platform note.** A rerun on Linux x86_64 with Python 3.13 reproduces the Section 5 numbers in the committed reports exactly, with either scikit-learn 1.9.1, NumPy 2.5.3 and pandas 3.0.5 or scikit-learn 1.10.0, NumPy 2.5.5 and pandas 3.1.2. On macOS with Apple silicon (Python 3.14.4, scikit-learn 1.10.0) the frames, cluster sizes, choice of k and outcome tests match, but a few median held out ARI values move by 0.01 or 0.02 (for example 1. Bundesliga gives 0.752 instead of 0.758), most likely because the math libraries differ on that platform. No conclusion changes.
+
 ## Repository map — what each file is for
 
 | Path | What it is | Who touches it |
