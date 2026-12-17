@@ -55,8 +55,8 @@ for team in tbl.team.head(n_ex):
     ax.errorbar(vals, y, xerr=[np.array(vals) - lo, np.array(hi) - vals], fmt="none", ecolor="k", capsize=2, lw=0.8)
     ax.set_yticks(y); ax.set_yticklabels(names, fontsize=8); ax.invert_yaxis(); ax.set_title("Outcome rates (90% CI)", fontsize=10)
     ax.legend(fontsize=7, loc="lower right")
-    fig.suptitle(f"{team} — {p['n_deliveries']} deliveries ({p['n_360']} with 360) — {', '.join(p['competitions'])}; "
-                 f"red/blue = above/below pool by > 1 sd", fontsize=10)
+    fig.suptitle(f"{team}: {p['n_deliveries']} deliveries ({p['n_360']} with 360), {', '.join(p['competitions'])}. "
+                 f"Red and blue mean above and below the pool by more than one sd", fontsize=10)
     fig.tight_layout()
     out = load.REPORTS / f"signature_{tag}_{team.replace(' ', '_')}.png"
     fig.savefig(out, dpi=120); plt.close(fig)

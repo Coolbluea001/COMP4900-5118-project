@@ -93,7 +93,6 @@ for cl in range(k):
             ax.set_title(f"cluster {cl}  n={int((labels == cl).sum())}\nshot {summ.loc[cl, 'shot_rate']:.0%}  xG {summ.loc[cl, 'xg']:.3f}", fontsize=9)
         ax.set_ylim(92, 121); ax.set_xlim(-2, 82)
 axes[0, 0].set_ylabel("attackers", fontsize=10); axes[1, 0].set_ylabel("defenders", fontsize=10)
-fig.suptitle(f"Static setup clusters — {tag} (mean players per cell; taker at left/bottom, near post = left)", fontsize=10)
 fig.tight_layout()
-fig.savefig(load.REPORTS / f"clusters_{tag}.png", dpi=130)
+fig.savefig(load.REPORTS / f"clusters_{tag}.png", dpi=200, bbox_inches="tight", pad_inches=0.05)
 print("->", load.REPORTS / f"clusters_{tag}.png")
